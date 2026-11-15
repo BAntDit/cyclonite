@@ -4,6 +4,7 @@
 
 #include "compositor.h"
 #include "gfx/device.h"
+#include "gfx/renderPassBuilder.h"
 #include "gfx/texture.h"
 #include <format>
 #include <stdexcept>
@@ -12,21 +13,19 @@ namespace cyclonite::composition {
 Compositor::Compositor(core::ResourceSharedRef const& device)
   : device_{ device }
   , passes_{}
-  , textureInputs_{}
-  , texturesToCreate_{}
-  , constantNames_{}
-  , inputsToCreate_{}
-  , depthToCreate_{}
-  , depthToReuse_{}
+  , textureDescs_{}
+  , passDepth_{}
+  , passColorOutputs_{}
+  , passInputs_{}
+  , passConstantBuffers_{}
   , externalTextures_{}
-  , textures_{}
 {
 }
 
 auto Compositor::addPass(std::string_view name, RenderPassType type) -> Compositor&
 {
     if (passes_.contains(name.data())) {
-        throw std::runtime_error{ std::format("pass {0} already exists", name.data()) };
+        throw std::runtime_error{ std::format("pass {} already exists", name.data()) };
     }
 
     auto [it, success] = passes_.emplace(name.data(), pass_t{});
@@ -41,7 +40,7 @@ auto Compositor::addPass(std::string_view name, RenderPassType type) -> Composit
 auto Compositor::getPass(std::string_view passName) -> pass_t&
 {
     if (!passes_.contains(passName.data())) {
-        throw std::runtime_error{ std::format("pass {0} does not exists", passName.data()) };
+        throw std::runtime_error{ std::format("pass {} does not exists", passName.data()) };
     }
 
     return passes_.at(passName.data());
@@ -65,114 +64,127 @@ auto Compositor::setPassCamera(std::string_view passName, enttx::Entity cameraEn
     return *this;
 }
 
-auto Compositor::addExternalTexture(std::string_view textureName,
-                                    core::ResourceSharedRef const& textureRef) -> Compositor&
+auto Compositor::addExternalTexture(std::string_view textureName, core::ResourceSharedRef const& textureRef)
+  -> Compositor&
 {
-    if (textureInputs_.contains(textureName.data())) {
-        throw std::runtime_error{ std::format("texture {0} already exists", textureName.data()) };
+    if (textureDescs_.contains(textureName.data())) {
+        throw std::invalid_argument("texture name must be unique");
     }
 
-    auto [it, success] = textureInputs_.emplace(textureName.data(), texture_t{});
-    assert(success);
+    auto idx = externalTextures_.size();
 
-    auto& [_, textureDesc] = *it;
-
-    auto& texture = textureRef.as<gfx::Texture>();
-
-    textureDesc.format = texture.format();
-    textureDesc.external = true;
-
-    textureDesc.textureIndex = externalTextures_.size();
     externalTextures_.emplace_back(textureRef);
 
+    auto const& texture = textureRef.as<gfx::Texture>();
+
+    auto desc = texture_t{};
+    desc.name = textureName;
+    desc.width = texture.width();
+    desc.height = texture.height();
+    desc.format = texture.format();
+    desc.external = true;
+    desc.textureIndex = idx;
+
+    textureDescs_.emplace(textureName.data(), desc);
+
     return *this;
 }
 
-auto Compositor::addPassDepth(std::string_view passName, gfx::Format format) -> Compositor&
+auto Compositor::addTexture(std::string_view textureName,
+                            gfx::TextureType type,
+                            gfx::Format format,
+                            uint32_t width,
+                            uint32_t height) -> Compositor&
 {
-    depthToCreate_.emplace(passName, format);
+    if (textureDescs_.contains(textureName.data())) {
+        throw std::invalid_argument("texture name must be unique");
+    }
 
-    /*auto& pass = getPass(passName);
-    auto& device = device_.as<gfx::Device>();
+    auto desc = texture_t{};
+    desc.name = textureName;
+    desc.width = width;
+    desc.height = height;
+    desc.textureType = type;
+    desc.external = false;
+    desc.format = format;
+    desc.textureIndex = std::numeric_limits<size_t>::max();
 
-    auto depthTexIndex = textures_.size();
-    auto& depthTexRef = textures_.emplace_back();
-
-    auto allocationFlags = gfx::GpuMemoryAllocationFlagBits{};
-    allocationFlags.set(gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY);
-
-    auto textureAllocationFlags = gfx::TextureCreationFlagBits{};
-
-    auto textureUsageFlags = gfx::TextureUsageFlagBits{};
-    textureUsageFlags.set(gfx::TextureUsageFlags::DEPTH_STENCIL_ATTACHMENT);
-
-    auto samplerRef = core::ResourceSharedRef{};
-
-    depthTexRef = device.createTexture(allocationFlags,
-                                       textureAllocationFlags,
-                                       samplerRef,
-                                       gfx::TextureType::TEXTURE_2D,
-                                       format,
-                                       pass.width,
-                                       pass.height,
-                                       1,
-                                       1,
-                                       1,
-                                       gfx::TextureTiling::OPTIMAL,
-                                       textureUsageFlags);
-
-    pass.depth.textureIndex = depthTexIndex;
-    pass.depth.format = format;*/
+    textureDescs_.emplace(textureName.data(), desc);
 
     return *this;
 }
 
-auto Compositor::setPassDepth(std::string_view passName, std::string_view srcPassName) -> Compositor&
+auto Compositor::setPassDepth(std::string_view passName, std::string_view textureName, gfx::Format format)
+  -> Compositor&
 {
-    depthToReuse_.emplace(passName, srcPassName);
+    auto passDesc = depth_t{};
+    passDesc.format = format;
+    passDesc.textureName = textureName;
+
+    passDepth_.emplace(passName.data(), passDesc);
+
     return *this;
 }
 
-auto Compositor::addPassColorOutput(std::string_view passName,
+auto Compositor::setPassColorOutput(std::string_view passName,
                                     std::string_view outputName,
-                                    gfx::TextureType textureType,
+                                    uint8_t outputIndex,
                                     gfx::Format format,
                                     uint16_t layer,
                                     uint16_t mip) -> Compositor&
 {
-    auto [_, success] =
-      texturesToCreate_.emplace(outputName.data(), std::make_tuple(passName, textureType, format, layer, mip));
-    assert(success);
+    auto& pass = getPass(passName);
+
+    auto rtvIt = passColorOutputs_.find(passName.data());
+    if (rtvIt == passColorOutputs_.end()) {
+        auto [newIt, success] =
+          passColorOutputs_.emplace(passName.data(), std::array<rtv_t, gfx::config_t::max_color_attachment_count_v>{});
+        assert(success);
+
+        rtvIt = newIt;
+    }
+
+    auto& [_, rtvs] = *rtvIt;
+    auto& rtv = rtvs[outputIndex];
+
+    pass.outputMask.set(outputIndex, true);
+
+    rtv.textureName = outputName;
+    rtv.format = format;
+    rtv.layer = layer;
+    rtv.mip = mip;
 
     return *this;
 }
 
-auto Compositor::addPassInputTexture(std::string_view passName,
-                                     std::string_view srcPassName,
-                                     std::string_view passOutputTextureName,
-                                     gfx::Format format) -> Compositor&
+auto Compositor::addPassInputTexture(std::string_view passName, std::string_view textureName, gfx::Format format)
+  -> Compositor&
 {
-    inputsToCreate_.emplace_back(std::make_tuple(passName, srcPassName, passOutputTextureName, format));
-    return *this;
-}
+    auto [first, last] = passInputs_.equal_range(passName.data());
+    for (auto it = first; it != last; it++) {
+        auto& [_1, v] = *it;
+        auto& [name, _2] = v;
 
-auto Compositor::addPassInputTexture(std::string_view passName,
-                                     std::string_view externalTextureName,
-                                     gfx::Format format) -> Compositor&
-{
-    inputsToCreate_.emplace_back(std::make_tuple(passName, std::string_view{}, externalTextureName, format));
-    return *this;
-}
+        if (name == textureName) {
+            throw std::invalid_argument(std::format("pass {} already has input name {}", passName, textureName));
+        }
+    }
 
-auto Compositor::addPassInputFromDepth(std::string_view passName, std::string_view srcPassName) -> Compositor&
-{
-    inputsToCreate_.emplace_back(std::make_tuple(passName, srcPassName, std::string_view{}, gfx::Format::UNDEFINED));
+    auto passInput = pass_input_texture_t{};
+    passInput.textureName = textureName;
+    passInput.format = format;
+
+    passInputs_.emplace(passName, passInput);
+
     return *this;
 }
 
 auto Compositor::addPassConstant(std::string_view passName, std::string_view constantBufferName) -> Compositor&
 {
-    constantNames_.emplace_back(passName, constantBufferName);
+    if (passConstantBuffers_.contains(passName.data())) {
+        throw std::runtime_error(std::format("pass {} already has constants", passName));
+    }
+    passConstantBuffers_.emplace(passName, constantBufferName);
     return *this;
 }
 
@@ -182,18 +194,20 @@ auto Compositor::makeComposition() -> RenderComposition
 
     auto composition = RenderComposition{};
 
-    for (auto& [name, desc] : passes_) {
-        auto pass = RenderComposition::pass_t{};
+    composition.externalTextures_ = std::move(externalTextures_);
 
-        pass.type = desc.type;
-        pass.cameraEntity = desc.cameraEntity;
-        pass.width = desc.width;
-        pass.height = desc.height;
+    for (auto const& [name, desc] : textureDescs_) {
+        auto textureDesc = RenderComposition::texture_t{};
+        auto const& [name, width, height, type, textureIndex, format, external] = desc;
 
-        if (depthToCreate_.contains(name)) {
-            auto format = depthToCreate_.at(name);
-            auto depthTexIndex = textures_.size();
-            auto& depthTexRef = textures_.emplace_back();
+        auto textureRef = core::ResourceSharedRef{};
+
+        auto index = textureIndex;
+
+        if (!external) {
+            index = composition.textures_.size();
+
+            auto samplerRef = core::ResourceSharedRef{};
 
             auto allocationFlags = gfx::GpuMemoryAllocationFlagBits{};
             allocationFlags.set(gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY);
@@ -201,30 +215,146 @@ auto Compositor::makeComposition() -> RenderComposition
             auto textureAllocationFlags = gfx::TextureCreationFlagBits{};
 
             auto textureUsageFlags = gfx::TextureUsageFlagBits{};
-            textureUsageFlags.set(gfx::TextureUsageFlags::DEPTH_STENCIL_ATTACHMENT);
+            textureUsageFlags.set(gfx::TextureUsageFlags::COLOR_ATTACHMENT);
 
-            auto samplerRef = core::ResourceSharedRef{};
+            textureRef = device.createTexture(allocationFlags,
+                                              textureAllocationFlags,
+                                              samplerRef,
+                                              type,
+                                              format,
+                                              width,
+                                              height,
+                                              1,
+                                              1,
+                                              1,
+                                              gfx::TextureTiling::OPTIMAL,
+                                              textureUsageFlags);
 
-            depthTexRef = device.createTexture(allocationFlags,
-                                               textureAllocationFlags,
-                                               samplerRef,
-                                               gfx::TextureType::TEXTURE_2D,
-                                               format,
-                                               pass.width,
-                                               pass.height,
-                                               1,
-                                               1,
-                                               1,
-                                               gfx::TextureTiling::OPTIMAL,
-                                               textureUsageFlags);
-
-            pass.depth.textureIndex = depthTexIndex;
-            pass.depth.format = format;
+            composition.textures_.emplace_back(textureRef);
+        } else {
+            assert(index < composition.externalTextures_.size());
+            textureRef = composition.externalTextures_[index];
         }
-        // reused depth is filled in second pass over passes
+
+        textureDesc.external = external;
+        textureDesc.textureIndex = index;
+
+        composition.textureDescs_.emplace(static_cast<uint64_t>(textureRef.id()), textureDesc);
+        composition.nameToTextureId_.emplace(name, static_cast<uint64_t>(textureRef.id()));
     }
 
-    auto pass = pass_t{};
+    for (auto& [name, desc] : passes_) {
+        auto pass = RenderComposition::pass_t{};
+
+        pass.cameraEntity = desc.cameraEntity;
+        pass.width = desc.width;
+        pass.height = desc.height;
+        pass.type = desc.type;
+
+        auto renderPassBuilder = cyclonite::gfx::RenderPassBuilder{};
+        renderPassBuilder.setDevice(device_).setResolution(desc.width, desc.height);
+
+        auto depthIt = passDepth_.find(name);
+        if (depthIt != passDepth_.end()) {
+            auto const& [_, depthDesc] = *depthIt;
+            auto const& [depthName, format] = depthDesc;
+
+            if (!composition.nameToTextureId_.contains(depthName)) {
+                throw std::runtime_error(
+                  std::format("depth texture {} does not exist, but it is expected in pass {}", depthName, name));
+            }
+
+            auto depthId = composition.nameToTextureId_.at(depthName);
+            assert(composition.textureDescs_.contains(depthId));
+
+            auto const& texDepthDesc = composition.textureDescs_.at(depthId);
+            auto [depthTextureIndex, external] = texDepthDesc;
+
+            assert((external && depthTextureIndex < composition.externalTextures_.size()) ||
+                   (!external && depthTextureIndex < composition.textures_.size()));
+
+            auto const& depthTexRef =
+              external ? composition.externalTextures_[depthTextureIndex] : composition.textures_[depthTextureIndex];
+
+            renderPassBuilder.setDepthStencilAttachment(depthTexRef);
+
+            pass.depth.format = format;
+            pass.depth.textureId = depthId;
+        }
+
+        auto [first, last] = passInputs_.equal_range(name);
+        for (auto inputIt = first; inputIt != last; inputIt++) {
+            auto const& [_, passInput] = *inputIt;
+            auto const& [inputName, format] = passInput;
+
+            if (!composition.nameToTextureId_.contains(inputName)) {
+                throw std::runtime_error(
+                  std::format("texture {} does not exist, but it is expected as SRV in pass {}", inputName, name));
+            }
+
+            auto inputId = composition.nameToTextureId_.at(inputName);
+            assert(composition.textureDescs_.contains(inputId));
+
+            pass.inputs[pass.textureInputCount++] = inputId;
+        }
+
+        if (passColorOutputs_.contains(name)) {
+            auto const& outputs = passColorOutputs_.at(name);
+            auto const mask = desc.outputMask;
+            for (auto i = size_t{ 0 }; i < gfx::config_t::max_color_attachment_count_v; i++) {
+                if (!mask.test(i))
+                    continue;
+
+                pass.targets[i] = std::numeric_limits<uint64_t>::max();
+
+                auto const& rtvDesc = outputs[i];
+
+                auto const& [rtvName, layer, mip, type, format] = rtvDesc;
+
+                if (!composition.nameToTextureId_.contains(rtvName)) {
+                    throw std::runtime_error(
+                      std::format("texture {} does not exist, but it is expected as RTV in pass {}", rtvName, name));
+                }
+
+                auto rtvTextureId = composition.nameToTextureId_.at(rtvName);
+                assert(composition.textureDescs_.contains(rtvTextureId));
+
+                auto const& rtvTexDesc = composition.textureDescs_.at(rtvTextureId);
+                auto [rtvTextureIndex, external] = rtvTexDesc;
+
+                assert((external && rtvTextureIndex < composition.externalTextures_.size()) ||
+                       (!external && rtvTextureIndex < composition.textures_.size()));
+
+                auto const& rtvTexRef =
+                  external ? composition.externalTextures_[rtvTextureIndex] : composition.textures_[rtvTextureIndex];
+
+                renderPassBuilder.addColorAttachment(rtvTexRef, mip);
+
+                auto dstRtvDesc = RenderComposition::rtv_t{};
+                dstRtvDesc.format = format;
+                dstRtvDesc.layer = layer;
+                dstRtvDesc.mip = mip;
+                dstRtvDesc.type = type;
+
+                composition.renderTargets_.emplace(rtvTextureId, dstRtvDesc);
+                composition.nameToRenderTarget_.emplace(rtvName, rtvTextureId);
+
+                pass.targets[i] = rtvTextureId;
+            }
+        }
+
+        pass.passRef = renderPassBuilder.build();
+
+        if (passConstantBuffers_.contains(name)) {
+            auto constantId = static_cast<uint64_t>(pass.passRef.id());
+            auto& constantsName = passConstantBuffers_.at(name);
+
+            pass.constantId = constantId;
+
+            composition.constants_.emplace(constantId, RenderComposition::pass_constants_t{});
+            composition.nameToConstant_.emplace(constantsName, constantId);
+        }
+    }
 
     return composition;
 }

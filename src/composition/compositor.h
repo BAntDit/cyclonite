@@ -6,7 +6,10 @@
 #define CYCLONITE_COMPOSITION_COMPOSITOR_H
 
 #include "composition/common.h"
+#include "gfx/config.h"
 #include "renderComposition.h"
+#include <bitset>
+#include <unordered_map>
 
 namespace cyclonite::composition {
 class Compositor
@@ -22,27 +25,23 @@ public:
 
     auto addExternalTexture(std::string_view textureName, core::ResourceSharedRef const& textureRef) -> Compositor&;
 
-    auto addPassDepth(std::string_view passName, gfx::Format format) -> Compositor&;
+    auto addTexture(std::string_view textureName,
+                    gfx::TextureType type,
+                    gfx::Format format,
+                    uint32_t width,
+                    uint32_t height) -> Compositor&;
 
-    auto setPassDepth(std::string_view passName, std::string_view srcPassName) -> Compositor&;
+    auto setPassDepth(std::string_view passName, std::string_view textureName, gfx::Format format) -> Compositor&;
 
-    auto addPassColorOutput(std::string_view passName,
+    auto setPassColorOutput(std::string_view passName,
                             std::string_view outputName,
-                            gfx::TextureType textureType,
+                            uint8_t outputIndex,
                             gfx::Format format,
                             uint16_t layer,
                             uint16_t mip) -> Compositor&;
 
-    auto addPassInputTexture(std::string_view passName,
-                             std::string_view srcPassName,
-                             std::string_view passOutputTextureName,
-                             gfx::Format format) -> Compositor&;
-
-    auto addPassInputTexture(std::string_view passName,
-                             std::string_view externalTextureName,
-                             gfx::Format format) -> Compositor&;
-
-    auto addPassInputFromDepth(std::string_view passName, std::string_view srcPassName) -> Compositor&;
+    auto addPassInputTexture(std::string_view passName, std::string_view textureName, gfx::Format format)
+      -> Compositor&;
 
     auto addPassConstant(std::string_view passName, std::string_view constantBufferName) -> Compositor&;
 
@@ -51,6 +50,10 @@ public:
 private:
     struct texture_t
     {
+        std::string name;
+        uint32_t width;
+        uint32_t height;
+        gfx::TextureType textureType;
         size_t textureIndex;
         gfx::Format format;
         bool external;
@@ -58,16 +61,22 @@ private:
 
     struct depth_t
     {
-        size_t textureIndex;
+        std::string textureName;
         gfx::Format format;
     };
 
     struct rtv_t
     {
-        size_t textureIndex;
+        std::string textureName;
         uint16_t layer;
         uint16_t mip;
         gfx::TextureType type;
+        gfx::Format format;
+    };
+
+    struct pass_input_texture_t
+    {
+        std::string textureName;
         gfx::Format format;
     };
 
@@ -77,6 +86,7 @@ private:
         enttx::Entity cameraEntity;
         uint16_t width;
         uint16_t height;
+        std::bitset<gfx::config_t::max_color_attachment_count_v> outputMask;
         RenderPassType type;
     };
 
@@ -84,20 +94,15 @@ private:
 
     core::ResourceSharedRef device_;
     boost::unordered_flat_map<std::string, pass_t> passes_;
-    boost::unordered_flat_map<std::string, texture_t> textureInputs_;
+    boost::unordered_flat_map<std::string, texture_t> textureDescs_;
+    boost::unordered_flat_map<std::string, depth_t> passDepth_;
+    boost::unordered_flat_map<std::string, std::array<rtv_t, gfx::config_t::max_color_attachment_count_v>>
+      passColorOutputs_;
+    std::unordered_multimap<std::string, pass_input_texture_t> passInputs_;
 
-    boost::unordered_flat_map<std::string,
-                              std::tuple<std::string_view, gfx::TextureType, gfx::Format, uint16_t, uint16_t>>
-      texturesToCreate_;
-
-    std::vector<std::pair<std::string_view, std::string>> constantNames_;
-    std::vector<std::tuple<std::string_view, std::string_view, std::string_view, gfx::Format>> inputsToCreate_;
-
-    boost::unordered_flat_map<std::string_view, gfx::Format> depthToCreate_;
-    boost::unordered_flat_map<std::string_view, std::string_view> depthToReuse_;
+    boost::unordered_flat_map<std::string, std::string> passConstantBuffers_;
 
     std::vector<core::ResourceSharedRef> externalTextures_;
-    std::vector<core::ResourceSharedRef> textures_;
 };
 }
 

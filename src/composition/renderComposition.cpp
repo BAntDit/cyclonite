@@ -6,16 +6,16 @@
 
 namespace cyclonite::composition {
 RenderComposition::RenderComposition()
-  : nameToPass_{}
+  : nameToTextureId_{}
+  , textureDescs_{}
+  , nameToPass_{}
   , passes_{}
-  , nameToRenderTarget_{}
-  , renderTargets_{}
-  , nameToInput_{}
-  , textureInputs_{}
-  , nameToConstant_{}
-  , constants_{}
   , externalTextures_{}
   , textures_{}
+  , nameToRenderTarget_{}
+  , renderTargets_{}
+  , nameToConstant_{}
+  , constants_{}
   , constantsBuffer_(constants_ring_buffer_size_v, std::byte{ 0 })
   , constantsRing_{ constantsBuffer_.data() } {};
 
@@ -42,26 +42,26 @@ auto RenderComposition::getPassCamera(uint64_t passId) const -> enttx::Entity
     return pass.cameraEntity;
 }
 
-auto RenderComposition::getTextureId(std::string_view name) const -> uint32_t
+auto RenderComposition::getTextureId(std::string_view name) const -> uint64_t
 {
     auto id = std::numeric_limits<uint32_t>::max();
-    if (nameToInput_.contains(name.data())) {
-        id = nameToInput_.at(name.data());
+    if (nameToTextureId_.contains(name.data())) {
+        id = nameToTextureId_.at(name.data());
     }
     return id;
 }
 
-auto RenderComposition::getTexture(uint32_t textureId) const -> core::ResourceSharedRef
+auto RenderComposition::getTexture(uint64_t textureId) const -> core::ResourceSharedRef
 {
-    assert(textureInputs_.contains(textureId));
-    auto const& texture = textureInputs_.at(textureId);
+    assert(textureDescs_.contains(textureId));
+    auto const& textureDesc = textureDescs_.at(textureId);
 
     auto texRef = core::ResourceSharedRef{};
 
-    if (texture.external && texture.textureIndex < externalTextures_.size()) {
-        texRef = externalTextures_[texture.textureIndex];
-    } else if (texture.textureIndex < textures_.size()) {
-        texRef = textures_[texture.textureIndex];
+    if (textureDesc.external && textureDesc.textureIndex < externalTextures_.size()) {
+        texRef = externalTextures_[textureDesc.textureIndex];
+    } else if (textureDesc.textureIndex < textures_.size()) {
+        texRef = textures_[textureDesc.textureIndex];
     }
 
     return texRef;

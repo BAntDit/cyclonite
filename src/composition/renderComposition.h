@@ -10,6 +10,7 @@
 #include "core/ringBuffer.h"
 #include "enttx/entity.h"
 #include "gfx/common.h"
+#include "gfx/config.h"
 #include <boost/unordered/unordered_flat_map.hpp>
 #include <vector>
 
@@ -43,8 +44,8 @@ public:
         return getPassCamera(getPassId(passName));
     }
 
-    [[nodiscard]] auto getTextureId(std::string_view name) const -> uint32_t;
-    [[nodiscard]] auto getTexture(uint32_t textureId) const -> core::ResourceSharedRef;
+    [[nodiscard]] auto getTextureId(std::string_view name) const -> uint64_t;
+    [[nodiscard]] auto getTexture(uint64_t textureId) const -> core::ResourceSharedRef;
     [[nodiscard]] auto getTexture(std::string_view name) const -> core::ResourceSharedRef
     {
         return getTexture(getTextureId(name));
@@ -63,19 +64,17 @@ public:
     void releaseConstantsMemory(uint64_t lastCompletedFrameIndex);
 
 private:
-    static constexpr size_t max_render_target_per_pass_v = 16;
+    static constexpr size_t max_srv_per_pass_count_v = 32;
     static constexpr size_t constants_ring_buffer_size_v = 64 * 1024 * 256;
 
     struct texture_t
     {
         size_t textureIndex;
-        gfx::Format format;
         bool external;
     };
 
     struct rtv_t
     {
-        size_t textureIndex;
         uint16_t layer;
         uint16_t mip;
         gfx::TextureType type;
@@ -84,7 +83,7 @@ private:
 
     struct depth_t
     {
-        size_t textureIndex;
+        uint64_t textureId;
         gfx::Format format;
     };
 
@@ -93,25 +92,29 @@ private:
         core::ResourceSharedRef passRef;
         enttx::Entity cameraEntity;
         depth_t depth;
-        std::array<uint32_t, max_render_target_per_pass_v> inputs;
-        std::array<uint32_t, max_render_target_per_pass_v> targets;
-        uint32_t constantIndex;
+        std::array<uint64_t, max_srv_per_pass_count_v> inputs;
+        uint32_t textureInputCount;
+        std::array<uint64_t, gfx::config_t::max_color_attachment_count_v> targets;
+        uint64_t constantId;
         uint16_t width;
         uint16_t height;
         RenderPassType type;
     };
 
+    boost::unordered_flat_map<std::string, uint64_t> nameToTextureId_;
+    boost::unordered_flat_map<uint64_t, texture_t> textureDescs_;
+
     boost::unordered_flat_map<std::string, uint64_t> nameToPass_;
     boost::unordered_flat_map<uint64_t, pass_t> passes_;
-    boost::unordered_flat_map<std::string, uint32_t> nameToRenderTarget_;
-    boost::unordered_flat_map<uint32_t, rtv_t> renderTargets_;
-    boost::unordered_flat_map<std::string, uint32_t> nameToInput_;
-    boost::unordered_flat_map<uint32_t, texture_t> textureInputs_;
-    boost::unordered_flat_map<std::string, uint32_t> nameToConstant_;
-    boost::unordered_flat_map<uint32_t, pass_constants_t> constants_;
 
     std::vector<core::ResourceSharedRef> externalTextures_;
     std::vector<core::ResourceSharedRef> textures_;
+
+    boost::unordered_flat_map<std::string, uint64_t> nameToRenderTarget_;
+    boost::unordered_flat_map<uint64_t, rtv_t> renderTargets_;
+
+    boost::unordered_flat_map<std::string, uint64_t> nameToConstant_;
+    boost::unordered_flat_map<uint64_t, pass_constants_t> constants_;
 
     // TODO:: replace with arena
     std::vector<std::byte> constantsBuffer_;
