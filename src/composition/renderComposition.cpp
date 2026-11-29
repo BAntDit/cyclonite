@@ -76,12 +76,6 @@ auto RenderComposition::getPassConstantsId(std::string_view name) const -> uint3
     return id;
 }
 
-auto RenderComposition::getPassConstants(uint32_t constantsId) const -> pass_constants_t const&
-{
-    assert(constants_.contains(constantsId));
-    return constants_.at(constantsId);
-}
-
 void RenderComposition::releaseConstantsMemory(uint64_t lastCompletedFrameIndex)
 {
     while (!constantsRing_.empty()) {

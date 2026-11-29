@@ -40,8 +40,9 @@ public:
                             uint16_t layer,
                             uint16_t mip) -> Compositor&;
 
-    auto addPassInputTexture(std::string_view passName, std::string_view textureName, gfx::Format format)
-      -> Compositor&;
+    auto addPassInputTexture(std::string_view passName,
+                             std::string_view textureName,
+                             gfx::Format format) -> Compositor&;
 
     auto addPassConstant(std::string_view passName, std::string_view constantBufferName) -> Compositor&;
 

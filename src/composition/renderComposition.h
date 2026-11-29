@@ -52,14 +52,25 @@ public:
     }
 
     [[nodiscard]] auto getPassConstantsId(std::string_view name) const -> uint32_t;
-    [[nodiscard]] auto getPassConstants(uint32_t constantsId) const -> pass_constants_t const&;
-    [[nodiscard]] auto getPassConstants(std::string_view name) const -> pass_constants_t const&
+
+    template<typename ConstantsData>
+    auto getPassConstants(uint32_t constantsId, uint64_t frameIndex) -> core::BufferView<ConstantsData>;
+
+    template<typename ConstantsData>
+    [[nodiscard]] auto getPassConstants(std::string_view name,
+                                        uint64_t frameIndex) const -> core::BufferView<ConstantsData>&
     {
-        return getPassConstants(getPassConstantsId(name));
+        return getPassConstants<ConstantsData>(getPassConstantsId(name), frameIndex);
     }
 
     template<typename ConstantsData>
-    void setConstants(uint32_t constantsId, uint64_t frameIndex, ConstantsData const& constantsData);
+    auto getPassConstants(uint32_t constantsId) const -> core::BufferView<ConstantsData>;
+
+    template<typename ConstantsData>
+    auto getPassConstants(std::string_view name) const -> core::BufferView<ConstantsData>
+    {
+        return getPassConstants<ConstantsData>(getPassConstantsId(name));
+    }
 
     void releaseConstantsMemory(uint64_t lastCompletedFrameIndex);
 
@@ -122,7 +133,7 @@ private:
 };
 
 template<typename ConstantsData>
-void RenderComposition::setConstants(uint32_t constantsId, uint64_t frameIndex, ConstantsData const& constantsData)
+auto RenderComposition::getPassConstants(uint32_t constantsId, uint64_t frameIndex) -> core::BufferView<ConstantsData>
 {
     auto it = constants_.find(constantsId);
     if (it == constants_.end()) {
@@ -130,22 +141,36 @@ void RenderComposition::setConstants(uint32_t constantsId, uint64_t frameIndex, 
         assert(success);
         it = itNew;
     }
-
     auto& [_, passConstants] = *it;
     auto constantBufferView = core::BufferView<ConstantsData>{};
-    if (passConstants.data == nullptr || passConstants.frameIndex != frameIndex) {
+
+    if (passConstants.data == nullptr) {
         constantBufferView = constantsRing_.reserveToWrite<ConstantsData>(frameIndex, 1);
+
+        passConstants.data = constantBufferView.data();
+        passConstants.size = sizeof(ConstantsData);
+        passConstants.frameIndex = frameIndex;
+    } else if (passConstants.frameIndex != frameIndex) {
+        constantBufferView = constantsRing_.reserveToWrite<ConstantsData>(frameIndex, 1);
+
+        memcpy(constantBufferView.data(), passConstants.data, sizeof(ConstantsData));
+
+        passConstants.data = constantBufferView.data();
+        passConstants.size = sizeof(ConstantsData);
+        passConstants.frameIndex = frameIndex;
     } else {
-        constantBufferView = core::BufferView<ConstantsData>{ reinterpret_cast<ConstantsData*>(passConstants.data),
-                                                              constantsData.offset,
-                                                              1 };
+        constantBufferView = core::BufferView<ConstantsData>{ passConstants.data, 0, passConstants.size };
     }
 
-    passConstants.data = constantBufferView.data();
-    passConstants.size = sizeof(ConstantsData);
-    passConstants.frameIndex = frameIndex;
+    return constantBufferView;
+}
 
-    memcpy(passConstants.data, &constantsData, sizeof(ConstantsData));
+template<typename ConstantsData>
+auto RenderComposition::getPassConstants(uint32_t constantsId) const -> core::BufferView<ConstantsData>
+{
+    assert(constants_.contains(constantsId));
+    auto const& passCont = constants_.at(constantsId);
+    return core::BufferView<ConstantsData>{ passCont.data, 0, passCont.size };
 }
 }
 

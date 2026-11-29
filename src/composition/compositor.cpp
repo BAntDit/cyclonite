@@ -64,8 +64,8 @@ auto Compositor::setPassCamera(std::string_view passName, enttx::Entity cameraEn
     return *this;
 }
 
-auto Compositor::addExternalTexture(std::string_view textureName, core::ResourceSharedRef const& textureRef)
-  -> Compositor&
+auto Compositor::addExternalTexture(std::string_view textureName,
+                                    core::ResourceSharedRef const& textureRef) -> Compositor&
 {
     if (textureDescs_.contains(textureName.data())) {
         throw std::invalid_argument("texture name must be unique");
@@ -114,8 +114,9 @@ auto Compositor::addTexture(std::string_view textureName,
     return *this;
 }
 
-auto Compositor::setPassDepth(std::string_view passName, std::string_view textureName, gfx::Format format)
-  -> Compositor&
+auto Compositor::setPassDepth(std::string_view passName,
+                              std::string_view textureName,
+                              gfx::Format format) -> Compositor&
 {
     auto passDesc = depth_t{};
     passDesc.format = format;
@@ -157,8 +158,9 @@ auto Compositor::setPassColorOutput(std::string_view passName,
     return *this;
 }
 
-auto Compositor::addPassInputTexture(std::string_view passName, std::string_view textureName, gfx::Format format)
-  -> Compositor&
+auto Compositor::addPassInputTexture(std::string_view passName,
+                                     std::string_view textureName,
+                                     gfx::Format format) -> Compositor&
 {
     auto [first, last] = passInputs_.equal_range(passName.data());
     for (auto it = first; it != last; it++) {

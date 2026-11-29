@@ -7,7 +7,7 @@
 namespace cyclonite::systems {
 struct ExecutionContext
 {
-    uint64_t frameNUmber;
+    uint64_t frameNumber;
     core::ResourceSharedRef sceneRef;
     composition::RenderComposition* renderComposition;
 };

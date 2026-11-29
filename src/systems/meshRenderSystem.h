@@ -9,12 +9,12 @@
 #include "components/transform.h"
 #include "core/hashTable.h"
 #include "core/resourceSharedRef.h"
+#include "executionContext.h"
 #include "geometry.h"
 #include "gfx/drawIndexedIndirectCommands.h"
 #include "gfx/drawIndirectCommands.h"
 #include "material.h"
 #include "root.h"
-#include "composition/renderComposition.h"
 
 namespace cyclonite::systems {
 class MeshRenderSystem
@@ -30,9 +30,8 @@ public:
 
     template<size_t ExecutionStage, typename Config>
     auto run(Root<Config>& root,
-             composition::RenderComposition const& renderComposition,
-             std::shared_future<void>& prevStageFutures,
-             core::ResourceSharedRef const& sceneRef) -> std::future<void>;
+             ExecutionContext& executionContext,
+             std::shared_future<void>& prevStageFutures) -> std::future<void>;
 
 private:
     static constexpr size_t max_draw_batch_count_v = 16 * 1024;
@@ -66,23 +65,25 @@ private:
     // 2. stagingId
     core::StaticHashTable<uint32_t, max_draw_command_per_buffer_v, uint64_t, uint64_t> geometryIdToCommandIndex_;
 
-    uint64_t currentFrameNumber_;
     uint8_t frameRingSize_;
 };
 
 template<size_t ExecutionStage, typename Config>
 auto MeshRenderSystem::run(Root<Config>& root,
-                           composition::RenderComposition const& renderComposition,
-                           std::shared_future<void>& prevStageFutures,
-                           core::ResourceSharedRef const& sceneRef) -> std::future<void>
+                           ExecutionContext& executionContext,
+                           std::shared_future<void>& prevStageFutures) -> std::future<void>
 {
     if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
         if (prevStageFutures.valid()) {
             prevStageFutures.get();
         }
 
-        auto frameIndex = static_cast<uint8_t>(currentFrameNumber_ % frameRingSize_);
+        auto frameNumber = executionContext.frameNumber;
+        auto frameIndex = static_cast<uint8_t>(frameNumber % frameRingSize_);
 
+        auto& sceneRef = executionContext.sceneRef;
+
+        // TODO:: add camera system
         // TODO:: set per pass data
 
         auto sceneKey = static_cast<uint64_t>(sceneRef.id());
@@ -145,12 +146,10 @@ auto MeshRenderSystem::run(Root<Config>& root,
                 // TODO::
             }
         }
-    } else if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::FRAME_END)) {
-        currentFrameNumber_++;
     }
 
     (void)root;
-    (void)sceneRef;
+    (void)executionContext;
     (void)prevStageFutures;
 
     auto promise = std::promise<void>();
