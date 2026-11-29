@@ -14,6 +14,7 @@
 #include "gfx/drawIndirectCommands.h"
 #include "material.h"
 #include "root.h"
+#include "composition/renderComposition.h"
 
 namespace cyclonite::systems {
 class MeshRenderSystem
@@ -29,6 +30,7 @@ public:
 
     template<size_t ExecutionStage, typename Config>
     auto run(Root<Config>& root,
+             composition::RenderComposition const& renderComposition,
              std::shared_future<void>& prevStageFutures,
              core::ResourceSharedRef const& sceneRef) -> std::future<void>;
 
@@ -70,6 +72,7 @@ private:
 
 template<size_t ExecutionStage, typename Config>
 auto MeshRenderSystem::run(Root<Config>& root,
+                           composition::RenderComposition const& renderComposition,
                            std::shared_future<void>& prevStageFutures,
                            core::ResourceSharedRef const& sceneRef) -> std::future<void>
 {
