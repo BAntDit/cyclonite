@@ -15,25 +15,30 @@
 #include "gfx/drawIndirectCommands.h"
 #include "material.h"
 #include "root.h"
+#include "shaders/meshPassConstants.hlsli"
+#include "systemBase.h"
 
 namespace cyclonite::systems {
-class MeshRenderSystem
+class MeshRenderSystem : public SystemBase
 {
 public:
     MeshRenderSystem() = default;
 
     void init(core::ResourceSharedRef const& deviceRef,
-              uint8_t frameRingSize,
               core::ResourceSharedRef const& depthRef,
               core::ResourceSharedRef const& normalsRef,
               core::ResourceSharedRef const& albedoRef);
 
     template<size_t ExecutionStage, typename Config>
     auto run(Root<Config>& root,
-             ExecutionContext& executionContext,
-             std::shared_future<void>& prevStageFutures) -> std::future<void>;
+             std::shared_future<void>& prevStageFutures,
+             std::shared_future<void>& prevSystemFutures,
+             ExecutionContext& executionContext) -> std::future<void>;
 
 private:
+    [[nodiscard]] auto getPassConstantStaging() -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>;
+
+    static constexpr size_t max_pass_constants_count_v = 64;
     static constexpr size_t max_draw_batch_count_v = 16 * 1024;
     static constexpr size_t max_draw_command_per_buffer_v = 16 * 1024;
     static constexpr uint32_t initial_draw_command_count_v = 64;
@@ -42,6 +47,15 @@ private:
 
     core::ResourceSharedRef depthPrePassRef_;
     core::ResourceSharedRef gBufferPassRef_;
+
+    // keys:
+    // frame index
+    // pass id
+    core::StaticHashTable<std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>,
+                          max_pass_constants_count_v,
+                          uint64_t,
+                          uint64_t>
+      passConstantStagings_;
 
     // keys:
     // 1. scene id
@@ -64,26 +78,22 @@ private:
     // 1. geometryId
     // 2. stagingId
     core::StaticHashTable<uint32_t, max_draw_command_per_buffer_v, uint64_t, uint64_t> geometryIdToCommandIndex_;
-
-    uint8_t frameRingSize_;
 };
 
 template<size_t ExecutionStage, typename Config>
 auto MeshRenderSystem::run(Root<Config>& root,
-                           ExecutionContext& executionContext,
-                           std::shared_future<void>& prevStageFutures) -> std::future<void>
+                           std::shared_future<void>& prevStageFutures,
+                           std::shared_future<void>& prevSystemFutures,
+                           ExecutionContext& executionContext) -> std::future<void>
 {
     if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
-        if (prevStageFutures.valid()) {
-            prevStageFutures.get();
-        }
+        awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
         auto frameNumber = executionContext.frameNumber;
         auto frameIndex = static_cast<uint8_t>(frameNumber % frameRingSize_);
 
         auto& sceneRef = executionContext.sceneRef;
 
-        // TODO:: add camera system
         // TODO:: set per pass data
 
         auto sceneKey = static_cast<uint64_t>(sceneRef.id());

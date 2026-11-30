@@ -5,14 +5,16 @@
 #include "components/transformStorage.h"
 #include "core/resourceSharedRef.h"
 #include "enttx/entityManager.h"
+#include "executionContext.h"
 #include "root.h"
 #include "scene.h"
 #include "stages.h"
+#include "systemBase.h"
 #include <future>
 #include <metrix/enum.h>
 
 namespace cyclonite::systems {
-class TransformSystem
+class TransformSystem: public SystemBase
 {
 public:
     TransformSystem() = default;
@@ -20,7 +22,8 @@ public:
     template<size_t ExecutionStage, typename Config>
     auto run(Root<Config>& root,
              std::shared_future<void>& prevStageFutures,
-             core::ResourceSharedRef const& sceneRef) -> std::future<void>;
+             std::shared_future<void>& prevSystemFutures,
+             ExecutionContext& executionContext) -> std::future<void>;
 
     static void _updateTransform(components::Transform const& parent, components::Transform& transform);
 
@@ -36,18 +39,16 @@ private:
 template<size_t ExecutionStage, typename Config>
 auto TransformSystem::run(Root<Config>& root,
                           std::shared_future<void>& prevStageFutures,
-                          core::ResourceSharedRef const& sceneRef) -> std::future<void>
+                          std::shared_future<void>& prevSystemFutures,
+                          ExecutionContext& executionContext) -> std::future<void>
 {
     if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::EARLY_UPDATE)) {
-        if (prevStageFutures.valid()) {
-            prevStageFutures.get();
-        }
+        awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
         return updateSceneTreeLevel(root.getSceneEntities(sceneRef), 0, 0);
     } else if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
-        if (prevStageFutures.valid()) {
-            prevStageFutures.get();
-        }
+        awaitPrevExecution(prevSystemFutures, prevStageFutures);
+        
         auto& ecs = root.getSceneEntities(sceneRef);
         auto view = ecs.template getView<components::Transform>();
 

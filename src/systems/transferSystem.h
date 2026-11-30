@@ -15,6 +15,8 @@
 #include <multithreading/executor.h>
 #include <multithreading/taskManager.h>
 #include <variant>
+#include "executionContext.h"
+#include "systemBase.h"
 
 namespace cyclonite {
 template<typename Config>
@@ -22,7 +24,7 @@ class Root;
 }
 
 namespace cyclonite::systems {
-class TransferSystem
+class TransferSystem: public SystemBase
 {
 public:
     enum class TransferTaskType : uint8_t
@@ -68,7 +70,8 @@ public:
     template<size_t ExecutionStage, typename Config>
     auto run(Root<Config>& root,
              std::shared_future<void>& prevStageFutures,
-             core::ResourceSharedRef const& sceneRef) -> std::future<void>;
+             std::shared_future<void>& prevSystemFutures,
+             ExecutionContext& executionContext) -> std::future<void>;
 
 private:
     void transferPrerecord();
@@ -83,25 +86,22 @@ private:
 template<size_t ExecutionStage, typename Config>
 auto TransferSystem::run(Root<Config>& root,
                          std::shared_future<void>& prevStageFutures,
-                         core::ResourceSharedRef const& sceneRef) -> std::future<void>
+                         std::shared_future<void>& prevSystemFutures,
+                         ExecutionContext& executionContext) -> std::future<void>
 {
     if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         (void)root;
-        (void)sceneRef;
+        (void)executionContext;
 
-        if (prevStageFutures.valid()) {
-            prevStageFutures.get();
-        }
+        awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
         auto& taskManager = multithreading::Executor::threadExecutor().taskManager();
         return taskManager.submitTask([this]() -> void { transferPrerecord(); });
     } else if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_END)) {
         (void)root;
-        (void)sceneRef;
+        (void)executionContext;
 
-        if (prevStageFutures.valid()) {
-            prevStageFutures.get();
-        }
+        awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
         auto& taskManager = multithreading::Executor::threadExecutor().taskManager();
         return taskManager.submitTask([this]() -> void { transferCompletion(); });

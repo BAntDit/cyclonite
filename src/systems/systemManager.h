@@ -49,19 +49,16 @@ public:
     [[nodiscard]] auto getSystem() -> enable_if_system<System, System&>;
 
     template<typename... Args>
-    auto runSystems(core::ResourceSharedRef const& scene, Args&&... args) -> std::shared_future<void>;
+    auto runSystems(Args&&... args) -> std::shared_future<void>;
 
 private:
     template<size_t... Stages, typename... Args>
-    auto runSystemStages(std::index_sequence<Stages...>,
-                         core::ResourceSharedRef const& scene,
-                         Args&&... args) -> std::shared_future<void>;
+    auto runSystemStages(std::index_sequence<Stages...>, Args&&... args) -> std::shared_future<void>;
 
     template<size_t Stage, size_t... SystemIndex, typename... Args>
     auto runSystemStage(std::index_sequence<SystemIndex...>,
                         std::shared_future<void>& prevStageFuture,
                         Root<Config>& root,
-                        core::ResourceSharedRef const& scene,
                         Args&&... args) -> std::future<void>;
 
     Root<Config>* root_;
@@ -91,21 +88,19 @@ auto SystemManager<Config>::getSystem() -> enable_if_system<System, System&>
 
 template<typename Config>
 template<typename... Args>
-auto SystemManager<Config>::runSystems(core::ResourceSharedRef const& scene, Args&&... args) -> std::shared_future<void>
+auto SystemManager<Config>::runSystems(Args&&... args) -> std::shared_future<void>
 {
-    return runSystemStages(std::make_index_sequence<system_update_stage_count_v>{}, scene, std::forward<Args>(args)...);
+    return runSystemStages(std::make_index_sequence<system_update_stage_count_v>{}, std::forward<Args>(args)...);
 }
 
 template<typename Config>
 template<size_t... Stages, typename... Args>
-auto SystemManager<Config>::runSystemStages(std::index_sequence<Stages...>,
-                                            core::ResourceSharedRef const& scene,
-                                            Args&&... args) -> std::shared_future<void>
+auto SystemManager<Config>::runSystemStages(std::index_sequence<Stages...>, Args&&... args) -> std::shared_future<void>
 {
     auto lastStageFuture = std::shared_future<void>{};
 
     ((lastStageFuture = runSystemStage<Stages>(
-        std::make_index_sequence<system_list_t::size>{}, lastStageFuture, *root_, scene, std::forward<Args>(args)...)),
+        std::make_index_sequence<system_list_t::size>{}, lastStageFuture, *root_, std::forward<Args>(args)...)),
      ...);
 
     return lastStageFuture;
@@ -116,12 +111,14 @@ template<size_t Stage, size_t... SystemIndex, typename... Args>
 auto SystemManager<Config>::runSystemStage(std::index_sequence<SystemIndex...>,
                                            std::shared_future<void>& prevStageFuture,
                                            Root<Config>& root,
-                                           core::ResourceSharedRef const& scene,
                                            Args&&... args) -> std::future<void>
 {
+    auto systemFuture = std::shared_future<void>{};
+
     return multithreading::when_all(
-      std::get<SystemIndex>(systems_.systems)
-        .template run<Stage>(root, prevStageFuture, scene, std::forward<Args>(args)...)...);
+      (systemFuture = std::get<SystemIndex>(systems_.systems)
+                        .template run<Stage>(root, prevStageFuture, systemFuture, std::forward<Args>(args)...)
+                        .share())...);
 }
 }
 

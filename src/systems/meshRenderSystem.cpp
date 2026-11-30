@@ -3,15 +3,28 @@
 #include "gfx/renderPassBuilder.h"
 
 namespace cyclonite::systems {
+auto MeshRenderSystem::getPassConstantStaging() -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*> 
+{
+    auto& device = deviceRef_.as<gfx::Device>();
+    auto& submissionManager = device.queueSubmissionManager();
+
+    auto bufferRef = core::ResourceSharedRef();
+    auto staging = std::add_pointer_t<shaders::MeshPassConstants>{ nullptr };
+
+    auto frameIndex = submissionManager.currentSubmissionIndex();
+    // auto passId = 
+
+
+    return std::make_pair(bufferRef, staging);
+}
+
+// TODO:: pass render composition here:
 void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
-                            uint8_t frameRingSize,
                             core::ResourceSharedRef const& depthRef,
                             core::ResourceSharedRef const& normalsRef,
                             core::ResourceSharedRef const& albedoRef)
 {
     deviceRef_ = deviceRef;
-
-    frameRingSize_ = frameRingSize;
 
     auto& device = deviceRef_.as<gfx::Device>();
 

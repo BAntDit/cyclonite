@@ -11,6 +11,7 @@
 #include "material.h"
 #include "scene.h"
 #include "shader.h"
+#include "systems/cameraSystem.h"
 #include "systems/stages.h"
 #include "systems/transferSystem.h"
 #include "systems/transformSystem.h"
@@ -21,7 +22,8 @@ namespace internal {
 struct DefaultEnttxConfig
 {};
 
-using default_system_list_t = metrix::type_list<systems::TransferSystem, systems::TransformSystem>;
+using default_system_list_t =
+  metrix::type_list<systems::TransferSystem, systems::TransformSystem, systems::CameraSystem>;
 
 using required_resource_list_t = metrix::type_list<Shader, Material, Geometry, Scene>;
 
