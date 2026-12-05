@@ -272,6 +272,7 @@ void QueueSubmissionManager::flush()
         submission.submit();
     }
 
+    currentFrameSubmissions_.clear();
     currentFrameNumber_++;
 }
 

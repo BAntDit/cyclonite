@@ -25,9 +25,9 @@ public:
     MeshRenderSystem() = default;
 
     void init(core::ResourceSharedRef const& deviceRef,
-              core::ResourceSharedRef const& depthRef,
-              core::ResourceSharedRef const& normalsRef,
-              core::ResourceSharedRef const& albedoRef);
+              ExecutionContext& executionContext,
+              std::string_view depthPrePassName,
+              std::string_view gBufferPassName);
 
     template<size_t ExecutionStage, typename Config>
     auto run(Root<Config>& root,
@@ -35,9 +35,25 @@ public:
              std::shared_future<void>& prevSystemFutures,
              ExecutionContext& executionContext) -> std::future<void>;
 
-private:
+    [[nodicard]] auto getDevice() const -> core::ResourceSharedRef { return deviceRef_; }
+
     [[nodiscard]] auto getPassConstantStaging() -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>;
 
+    [[nodiscard]] auto getPassConstantBuffer() -> core::ResourceSharedRef;
+
+    [[nodiscard]] auto depthPrePass() const -> core::ResourceSharedRef { return depthPrePassRef_; }
+    
+    [[nodiscard]] auto nonIndexedDrawBatchStagings() const -> decltype(auto) { return (nonIndexedDrawBatchBufferStagings_); }
+
+    [[nodiscard]] auto nonIndexedDrawBatchBuffers() const -> decltype(auto) { return (nonIndexedDrawBatchBuffers_); }
+    
+    [[nodiscard]] auto pipelines() const -> decltype(auto) { return (pipelines_); }
+
+private:
+    auto scheduleTransfer() -> std::future<void>;
+    auto completeTransfer() -> std::future<void>;
+
+    static constexpr size_t max_pipeline_count_per_frame_v = 1024;
     static constexpr size_t max_pass_constants_count_v = 64;
     static constexpr size_t max_draw_batch_count_v = 16 * 1024;
     static constexpr size_t max_draw_command_per_buffer_v = 16 * 1024;
@@ -48,14 +64,17 @@ private:
     core::ResourceSharedRef depthPrePassRef_;
     core::ResourceSharedRef gBufferPassRef_;
 
+    core::StaticHashTable<core::ResourceSharedRef, max_pipeline_count_per_frame_v, uint64_t> pipelines_;
+
+    // the same pass constants for all mesh passes
     // keys:
     // frame index
-    // pass id
     core::StaticHashTable<std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>,
                           max_pass_constants_count_v,
-                          uint64_t,
                           uint64_t>
       passConstantStagings_;
+
+    core::StaticHashTable<core::ResourceSharedRef, max_pass_constants_count_v, uint64_t> passConstantBuffers_;
 
     // keys:
     // 1. scene id
@@ -89,7 +108,15 @@ auto MeshRenderSystem::run(Root<Config>& root,
     if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
-        auto frameNumber = executionContext.frameNumber;
+        /*auto& device = deviceRef_.as<gfx::Device>();
+        auto& submissionManager = device.queueSubmissionManager();
+        
+        auto submissionRef = submissionManager.getSubmission(
+          multithreading::Purpose::Render, gfx::CommandPoolFlagBits{}, gfx::default_render_submission_priority_v);
+
+        auto& submission = submissionRef.as<gfx::QueueSubmission>();*/
+        
+        /*auto frameNumber = executionContext.frameNumber;
         auto frameIndex = static_cast<uint8_t>(frameNumber % frameRingSize_);
 
         auto& sceneRef = executionContext.sceneRef;
@@ -155,7 +182,20 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
                 // TODO::
             }
-        }
+        }*/
+    } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
+        awaitPrevExecution(prevSystemFutures, prevStageFutures);
+        
+        (void)root;
+        (void)executionContext;
+
+        return scheduleTransfer();
+    } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_END)) {
+        awaitPrevExecution(prevSystemFutures, prevStageFutures);
+        (void)root;
+        (void)executionContext;
+
+        return completeTransfer();
     }
 
     (void)root;
@@ -166,6 +206,8 @@ auto MeshRenderSystem::run(Root<Config>& root,
     auto future = promise.get_future();
 
     promise.set_value();
+
+    return future;
 }
 }
 

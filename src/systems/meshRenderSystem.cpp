@@ -1,54 +1,230 @@
 
 #include "meshRenderSystem.h"
+#include "gfx/queueSubmissionRecorder.h"
 #include "gfx/renderPassBuilder.h"
 
 namespace cyclonite::systems {
-auto MeshRenderSystem::getPassConstantStaging() -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*> 
+namespace {
+struct TransferPrerecordJob
+{
+    MeshRenderSystem* system;
+
+    void operator()()
+    {
+        auto& device = system->getDevice().as<gfx::Device>();
+        auto& submissionManager = device.queueSubmissionManager();
+
+        auto submissionRef = submissionManager.getSubmission(
+          multithreading::Purpose::Transfer, gfx::CommandPoolFlagBits{}, gfx::default_transfer_submission_priority_v);
+
+        auto& submission = submissionRef.as<gfx::QueueSubmission>();
+
+        auto passConstantsBufferRef = system->getPassConstantBuffer();
+        auto [passStagingRef, _] = system->getPassConstantStaging();
+
+        if (!submission.isExecutable()) {
+            auto transferSubmissionRecorder = gfx::QueueSubmissionRecorder{ submissionRef };
+
+            transferSubmissionRecorder.start();
+
+            auto batchRecorder = transferSubmissionRecorder.addBatch("mesh-passes-transfer");
+
+            auto commandListRecorder = batchRecorder.addCommandList();
+            commandListRecorder.begin(gfx::CommandListUsageFlagBits{});
+
+            // acquiring barrier
+            commandListRecorder.acquireResourceForTransfer(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TRANSFER_BIT },
+              gfx::AccessFlagBits{},
+              gfx::AccessFlagBits{ gfx::AccessFlags::TRANSFER_WRITE_BIT },
+              passConstantsBufferRef);
+
+            commandListRecorder.copyBuffers(
+              passStagingRef, passConstantsBufferRef, 0, 0, sizeof(shaders::MeshPassConstants));
+
+            // release barrier
+            commandListRecorder.releaseResourceToGraphics(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TRANSFER_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::TRANSFER_WRITE_BIT },
+              gfx::AccessFlagBits{},
+              passConstantsBufferRef);
+
+            commandListRecorder.end();
+            commandListRecorder.finish();
+
+            batchRecorder.finish();
+        }
+    }
+};
+
+struct TransferCompletionPrerecordJob
+{
+    MeshRenderSystem* system;
+
+    void operator()()
+    {
+        auto& device = system->getDevice().as<gfx::Device>();
+        auto& submissionManager = device.queueSubmissionManager();
+
+        auto submissionRef = submissionManager.getSubmission(
+          multithreading::Purpose::Transfer, gfx::CommandPoolFlagBits{}, gfx::default_transfer_submission_priority_v);
+
+        auto& submission = submissionRef.as<gfx::QueueSubmission>();
+
+        if (!submission.isExecutable()) {
+            auto transferSubmissionRecorder = gfx::QueueSubmissionRecorder{ submissionRef };
+            transferSubmissionRecorder.finish().get();
+        }
+    }
+};
+
+struct DepthPrePassPrerecordJob
+{
+    MeshRenderSystem* system;
+
+    void operator()()
+    {
+        auto& device = system->getDevice().as<gfx::Device>();
+        auto& submissionManager = device.queueSubmissionManager();
+
+        auto submissionRef = submissionManager.getSubmission(
+          multithreading::Purpose::Render, gfx::CommandPoolFlagBits{}, gfx::default_render_submission_priority_v);
+
+        auto& submission = submissionRef.as<gfx::QueueSubmission>();
+
+        if (!submission.isExecutable()) {
+            auto submissionRecorder = cyclonite::gfx::QueueSubmissionRecorder{ submissionRef };
+
+            submissionRecorder.start();
+
+            {
+                auto batchRecorder = submissionRecorder.addBatch("depth-pre-pass");
+                auto commandListRecorder = batchRecorder.addCommandList();
+
+                commandListRecorder.begin(cyclonite::gfx::CommandListUsageFlagBits{});
+
+                // TODO:: buffer bariers
+
+                commandListRecorder.beginRenderPass(system->depthPrePass());
+
+                auto& nonIndexedDrawBatchStagings = system->nonIndexedDrawBatchStagings();
+                auto& nonIndexedDrawBatchBuffers = system->nonIndexedDrawBatchBuffers();
+                assert(nonIndexedDrawBatchStagings.size() == nonIndexedDrawBatchBuffers.size());
+
+                auto nonIndexedBatchStagingIt = nonIndexedDrawBatchStagings.begin();
+                auto nonIndexedBatchBufferIt = nonIndexedDrawBatchBuffers.begin();
+
+                while (nonIndexedBatchStagingIt != nonIndexedDrawBatchStagings.end() &&
+                       nonIndexedBatchBufferIt != nonIndexedDrawBatchBuffers.end()) {
+                    auto& [stagingKey, _] = *nonIndexedBatchStagingIt;
+                    auto [sceneId, pipelineId, frameIndex] = stagingKey; 
+                    
+                    assert(system->pipelines().find(pipelineId) != system->pipelines().end());
+                    auto pipelineRef = *(system->pipelines().at(pipelineId));
+
+                    commandListRecorder.bindPipeline(pipelineRef);
+
+                    auto& pipeline = pipelineRef.as<gfx::Pipeline>();
+                    auto bindingSchemaRef = pipeline.bindingSchema();
+
+                    // TODO:: 
+                }
+
+                commandListRecorder.endRenderPass();
+
+                // TODO:: buffer bariers
+
+                commandListRecorder.end();
+
+                batchRecorder.finish();
+            }
+        } // end recording
+    }
+};
+}
+
+auto MeshRenderSystem::scheduleTransfer() -> std::future<void>
+{
+    auto& taskManager = multithreading::Executor::threadExecutor().taskManager();
+    return taskManager.submitTask(TransferPrerecordJob{ .system = this }, multithreading::Purpose::Transfer);
+}
+
+auto MeshRenderSystem::completeTransfer() -> std::future<void>
+{
+    auto& taskManager = multithreading::Executor::threadExecutor().taskManager();
+    return taskManager.submitTask(TransferCompletionPrerecordJob{ .system = this }, multithreading::Purpose::Transfer);
+}
+
+auto MeshRenderSystem::getPassConstantStaging() -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>
 {
     auto& device = deviceRef_.as<gfx::Device>();
     auto& submissionManager = device.queueSubmissionManager();
 
     auto bufferRef = core::ResourceSharedRef();
-    auto staging = std::add_pointer_t<shaders::MeshPassConstants>{ nullptr };
+    auto* staging = std::add_pointer_t<shaders::MeshPassConstants>{ nullptr };
 
     auto frameIndex = submissionManager.currentSubmissionIndex();
-    // auto passId = 
 
+    if (auto it = passConstantStagings_.find(frameIndex); it != passConstantStagings_.end()) {
+        auto const& [_, pair] = *it;
+        bufferRef = pair.first;
+        staging = pair.second;
+    } else {
+        auto bufferNewRef = device.createBuffer(
+          gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE },
+          gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::TRANSFER_SRC },
+          sizeof(shaders::MeshPassConstants));
+
+        bufferRef = core::ResourceSharedRef{ std::move(bufferNewRef) };
+        auto& buffer = bufferRef.as<gfx::Buffer>();
+
+        staging = reinterpret_cast<shaders::MeshPassConstants*>(buffer.map());
+
+        [[maybe_unused]] auto [itNew, success] =
+          passConstantStagings_.add(std::make_pair(bufferRef, staging), frameIndex);
+        assert(success);
+    }
 
     return std::make_pair(bufferRef, staging);
 }
 
-// TODO:: pass render composition here:
+auto MeshRenderSystem::getPassConstantBuffer() -> core::ResourceSharedRef
+{
+    auto result = core::ResourceSharedRef();
+
+    auto& device = deviceRef_.as<gfx::Device>();
+    auto& submissionManager = device.queueSubmissionManager();
+
+    auto frameIndex = submissionManager.currentSubmissionIndex();
+
+    if (auto it = passConstantBuffers_.find(frameIndex); it != passConstantBuffers_.end()) {
+        auto const& [_, ds] = *it;
+        result = ds;
+    } else {
+        auto bufferNewRef = device.createBuffer(
+          gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY },
+          gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::UNIFORM_BUFFER, gfx::BufferUsageFlags::TRANSFER_DST },
+          sizeof(shaders::MeshPassConstants));
+
+        result = core::ResourceSharedRef{ std::move(bufferNewRef) };
+
+        [[maybe_unused]] auto [itNew, success] = passConstantBuffers_.add(result, frameIndex);
+        assert(success);
+    }
+
+    return result;
+}
+
 void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
-                            core::ResourceSharedRef const& depthRef,
-                            core::ResourceSharedRef const& normalsRef,
-                            core::ResourceSharedRef const& albedoRef)
+                            ExecutionContext& executionContext,
+                            std::string_view depthPrePassName,
+                            std::string_view gBufferPassName)
 {
     deviceRef_ = deviceRef;
 
-    auto& device = deviceRef_.as<gfx::Device>();
-
-    auto& depthTexture = depthRef.as<gfx::Texture>();
-    auto& albedoTexture = albedoRef.as<gfx::Texture>();
-
-    {
-        auto renderPassBuilder = cyclonite::gfx::RenderPassBuilder{};
-        renderPassBuilder.setDevice(deviceRef)
-          .setResolution(depthTexture.width(), depthTexture.height())
-          .setDepthStencilAttachment(depthRef);
-
-        depthPrePassRef_ = renderPassBuilder.build();
-    }
-
-    {
-        auto renderPassBuilder = cyclonite::gfx::RenderPassBuilder{};
-        renderPassBuilder.setDevice(deviceRef)
-          .setResolution(albedoTexture.width(), albedoTexture.height())
-          .setDepthStencilAttachment(depthRef)
-          .addColorAttachment(normalsRef, 0)
-          .addColorAttachment(albedoRef, 0);
-
-        gBufferPassRef_ = renderPassBuilder.build();
-    }
+    depthPrePassRef_ = executionContext.renderComposition->getPass(depthPrePassName);
+    gBufferPassRef_ = executionContext.renderComposition->getPass(gBufferPassName);
 }
 }
