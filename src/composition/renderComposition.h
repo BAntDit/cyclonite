@@ -159,7 +159,9 @@ auto RenderComposition::getPassConstants(uint32_t constantsId, uint64_t frameInd
         passConstants.size = sizeof(ConstantsData);
         passConstants.frameIndex = frameIndex;
     } else {
-        constantBufferView = core::BufferView<ConstantsData>{ passConstants.data, 0, passConstants.size };
+        constantBufferView = core::BufferView<ConstantsData>{ reinterpret_cast<ConstantsData*>(passConstants.data),
+                                                              0,
+                                                              passConstants.size };
     }
 
     return constantBufferView;

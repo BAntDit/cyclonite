@@ -3,6 +3,7 @@
 //
 
 #include "transformSystem.h"
+#include <glm/gtx/matrix_decompose.hpp>
 
 namespace cyclonite::systems {
 /*static */ void TransformSystem::_updateTransform(components::Transform const& parent,
