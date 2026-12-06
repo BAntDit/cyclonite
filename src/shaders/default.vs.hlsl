@@ -1,27 +1,5 @@
 
-struct Vertex
-{
-    float3 position;
-    float3 normal;
-};
-
-struct Instance
-{
-    float4 transform1;
-    float4 transform2;
-    float4 transform3;
-};
-
-struct CameraBuffer
-{
-    float4x4 viewMatrix;
-    float4x4 projectionMatrix;
-    float4x4 viewProjMatrix;
-};
-
-StructuredBuffer<Vertex> vertices : register(t0);
-StructuredBuffer<Instance> instances : register(t1);
-ConstantBuffer<CameraBuffer> camera : register(b0);
+#include "gbufferResourceRegisters.hlsli"
 
 struct VSOutput
 {

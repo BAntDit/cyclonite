@@ -14,7 +14,7 @@ struct MeshPassConstants
     float4x4 viewMatrix;
     float4x4 projectionMatrix;
     float4x4 viewProjMatrix;
-}
+};
 }
 
 #endif // CYCLONITE_SHADERS_MESH_PASS_CONSTANTS

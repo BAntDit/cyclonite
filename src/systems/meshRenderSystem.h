@@ -35,24 +35,30 @@ public:
              std::shared_future<void>& prevSystemFutures,
              ExecutionContext& executionContext) -> std::future<void>;
 
-    [[nodicard]] auto getDevice() const -> core::ResourceSharedRef { return deviceRef_; }
+    [[nodiscard]] auto getDevice() const -> core::ResourceSharedRef { return deviceRef_; }
 
     [[nodiscard]] auto getPassConstantStaging() -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>;
 
     [[nodiscard]] auto getPassConstantBuffer() -> core::ResourceSharedRef;
 
     [[nodiscard]] auto depthPrePass() const -> core::ResourceSharedRef { return depthPrePassRef_; }
-    
-    [[nodiscard]] auto nonIndexedDrawBatchStagings() const -> decltype(auto) { return (nonIndexedDrawBatchBufferStagings_); }
+
+    [[nodiscard]] auto nonIndexedDrawBatchStagings() const -> decltype(auto)
+    {
+        return (nonIndexedDrawBatchBufferStagings_);
+    }
 
     [[nodiscard]] auto nonIndexedDrawBatchBuffers() const -> decltype(auto) { return (nonIndexedDrawBatchBuffers_); }
-    
+
     [[nodiscard]] auto pipelines() const -> decltype(auto) { return (pipelines_); }
+
+    [[nodiscard]] auto getPassDescriptorSet() -> core::ResourceSharedRef const&;
 
 private:
     auto scheduleTransfer() -> std::future<void>;
     auto completeTransfer() -> std::future<void>;
 
+    static constexpr size_t max_frames_ring_size_v = 16;
     static constexpr size_t max_pipeline_count_per_frame_v = 1024;
     static constexpr size_t max_pass_constants_count_v = 64;
     static constexpr size_t max_draw_batch_count_v = 16 * 1024;
@@ -64,8 +70,14 @@ private:
     core::ResourceSharedRef depthPrePassRef_;
     core::ResourceSharedRef gBufferPassRef_;
 
+    core::ResourceSharedRef commonBindingSchemaRef_;
+
+    std::array<core::ResourceSharedRef, max_frames_ring_size_v> passDescriptorSets_;
+
+    // key:: pipeline id
     core::StaticHashTable<core::ResourceSharedRef, max_pipeline_count_per_frame_v, uint64_t> pipelines_;
 
+    // TODO:: replace with arrays
     // the same pass constants for all mesh passes
     // keys:
     // frame index
@@ -110,12 +122,12 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         /*auto& device = deviceRef_.as<gfx::Device>();
         auto& submissionManager = device.queueSubmissionManager();
-        
+
         auto submissionRef = submissionManager.getSubmission(
           multithreading::Purpose::Render, gfx::CommandPoolFlagBits{}, gfx::default_render_submission_priority_v);
 
         auto& submission = submissionRef.as<gfx::QueueSubmission>();*/
-        
+
         /*auto frameNumber = executionContext.frameNumber;
         auto frameIndex = static_cast<uint8_t>(frameNumber % frameRingSize_);
 
@@ -185,7 +197,7 @@ auto MeshRenderSystem::run(Root<Config>& root,
         }*/
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
-        
+
         (void)root;
         (void)executionContext;
 

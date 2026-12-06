@@ -119,8 +119,8 @@ struct DepthPrePassPrerecordJob
                 while (nonIndexedBatchStagingIt != nonIndexedDrawBatchStagings.end() &&
                        nonIndexedBatchBufferIt != nonIndexedDrawBatchBuffers.end()) {
                     auto& [stagingKey, _] = *nonIndexedBatchStagingIt;
-                    auto [sceneId, pipelineId, frameIndex] = stagingKey; 
-                    
+                    auto [sceneId, pipelineId, frameIndex] = stagingKey;
+
                     assert(system->pipelines().find(pipelineId) != system->pipelines().end());
                     auto pipelineRef = *(system->pipelines().at(pipelineId));
 
@@ -129,7 +129,7 @@ struct DepthPrePassPrerecordJob
                     auto& pipeline = pipelineRef.as<gfx::Pipeline>();
                     auto bindingSchemaRef = pipeline.bindingSchema();
 
-                    // TODO:: 
+                    // TODO::
                 }
 
                 commandListRecorder.endRenderPass();
@@ -217,6 +217,39 @@ auto MeshRenderSystem::getPassConstantBuffer() -> core::ResourceSharedRef
     return result;
 }
 
+auto MeshRenderSystem::getPassDescriptorSet() -> core::ResourceSharedRef const&
+{
+    auto& device = deviceRef_.as<gfx::Device>();
+    auto& submissionManager = device.queueSubmissionManager();
+
+    auto frameIndex = submissionManager.currentSubmissionIndex();
+
+    auto& descriptorSetRef = passDescriptorSets_[frameIndex];
+
+    if (!descriptorSetRef.valid()) {
+        auto constantBufferRef = getPassConstantBuffer();
+
+        descriptorSetRef = device.allocateDescriptorSetBySchema(
+          commonBindingSchemaRef_, metrix::value_cast(gfx::DescriptorSpace::PER_PASS), false);
+
+        auto resDesc = gfx::BufferResourceDescription{};
+        resDesc.type = gfx::DescriptorType::UNIFORM_BUFFER;
+        resDesc.size = sizeof(shaders::MeshPassConstants);
+        resDesc.offset = 0;
+
+        auto descriptorWriteData = gfx::DescriptorWriteData{};
+        descriptorWriteData.binding = 0;
+        descriptorWriteData.desc = resDesc;
+        descriptorWriteData.element = 0;
+        // descriptorWriteData.resource = constantBufferRef;
+
+        // descriptorSet.update(std::span{ &descriptorWriteData, 1 });
+        // TODO::
+    }
+
+    return descriptorSetRef;
+}
+
 void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
                             ExecutionContext& executionContext,
                             std::string_view depthPrePassName,
@@ -224,7 +257,23 @@ void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
 {
     deviceRef_ = deviceRef;
 
+    auto& device = deviceRef_.as<gfx::Device>();
+
     depthPrePassRef_ = executionContext.renderComposition->getPass(depthPrePassName);
     gBufferPassRef_ = executionContext.renderComposition->getPass(gBufferPassName);
+
+    auto shaderStages = gfx::ShaderStageFlagBits{ gfx::ShaderStageFlags::VERTEX };
+    auto setLayoutFlags = gfx::DescriptorSetLayoutFlagBits{ gfx::DescriptorSetLayoutFlags::UPDATE_AFTER_BIND };
+    auto bindingFlags = gfx::BindingFlagBits{ gfx::BindingFlags::UPDATE_AFTER_BIND };
+
+    auto bindings = std::array{ gfx::Binding{ metrix::value_cast(gfx::DescriptorSpace::PER_PASS),
+                                              0,
+                                              gfx::DescriptorType::UNIFORM_BUFFER,
+                                              1,
+                                              shaderStages,
+                                              setLayoutFlags,
+                                              bindingFlags } };
+
+    commonBindingSchemaRef_ = device.getOrCreatePipelineBindingSchema(bindings, std::span<gfx::PushConstantRange>{});
 }
 }

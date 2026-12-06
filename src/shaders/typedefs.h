@@ -10,6 +10,7 @@
 namespace cyclonite::shaders
 {
 using float4x4 = mat4;
+using float4 = vec4;
 }
 
 #endif // CYCLONITE_SHADERS_TYPEDEFS_H

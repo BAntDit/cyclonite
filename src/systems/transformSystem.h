@@ -14,7 +14,7 @@
 #include <metrix/enum.h>
 
 namespace cyclonite::systems {
-class TransformSystem: public SystemBase
+class TransformSystem : public SystemBase
 {
 public:
     TransformSystem() = default;
@@ -48,7 +48,7 @@ auto TransformSystem::run(Root<Config>& root,
         return updateSceneTreeLevel(root.getSceneEntities(sceneRef), 0, 0);
     } else if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
-        
+
         auto& ecs = root.getSceneEntities(sceneRef);
         auto view = ecs.template getView<components::Transform>();
 

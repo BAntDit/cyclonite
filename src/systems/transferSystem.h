@@ -6,8 +6,10 @@
 #define CYCLONITE_SYSTEMS_TRANSFER_SYSTEM_H
 
 #include "core/resourceSharedRef.h"
+#include "executionContext.h"
 #include "multithreading/dynamicMpscQueue.h"
 #include "stages.h"
+#include "systemBase.h"
 #include <cstddef>
 #include <future>
 #include <memory>
@@ -15,8 +17,6 @@
 #include <multithreading/executor.h>
 #include <multithreading/taskManager.h>
 #include <variant>
-#include "executionContext.h"
-#include "systemBase.h"
 
 namespace cyclonite {
 template<typename Config>
@@ -24,7 +24,7 @@ class Root;
 }
 
 namespace cyclonite::systems {
-class TransferSystem: public SystemBase
+class TransferSystem : public SystemBase
 {
 public:
     enum class TransferTaskType : uint8_t
