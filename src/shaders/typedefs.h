@@ -7,8 +7,7 @@
 
 #include "common.h"
 
-namespace cyclonite::shaders
-{
+namespace cyclonite::shaders {
 using float4x4 = mat4;
 using float4 = vec4;
 }

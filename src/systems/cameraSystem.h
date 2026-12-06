@@ -9,8 +9,8 @@
 #include "components/transform.h"
 #include "executionContext.h"
 #include "root.h"
-#include "systemBase.h"
 #include "shaders/meshPassConstants.hlsli"
+#include "systemBase.h"
 
 namespace cyclonite::systems {
 class CameraSystem : public SystemBase
@@ -18,7 +18,9 @@ class CameraSystem : public SystemBase
 public:
     CameraSystem() = default;
 
-    void init(gfx::QueueSubmissionManager& submissionManager, uint64_t depthPrePassId, uint64_t depthPrePassConstantsId);
+    void init(gfx::QueueSubmissionManager& submissionManager,
+              uint64_t depthPrePassId,
+              uint64_t depthPrePassConstantsId);
 
     template<size_t ExecutionStage, typename Config>
     auto run(Root<Config>& root,

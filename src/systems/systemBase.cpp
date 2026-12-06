@@ -1,8 +1,7 @@
 
 #include "systemBase.h"
 
-namespace cyclonite::systems 
-{
+namespace cyclonite::systems {
 void SystemBase::awaitPrevExecution(std::shared_future<void>& prevSystemFuture,
                                     std::shared_future<void>& prevStageFuture)
 {
