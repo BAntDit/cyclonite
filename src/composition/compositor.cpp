@@ -200,7 +200,7 @@ auto Compositor::makeComposition() -> RenderComposition
 
     for (auto const& [name, desc] : textureDescs_) {
         auto textureDesc = RenderComposition::texture_t{};
-        auto const& [name, width, height, type, textureIndex, format, external] = desc;
+        auto const& [__, width, height, type, textureIndex, format, external] = desc;
 
         auto textureRef = core::ResourceSharedRef{};
 
