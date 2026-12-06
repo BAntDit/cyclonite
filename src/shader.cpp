@@ -157,7 +157,7 @@ void Shader::loadImpl(std::istream& stream)
          shaderModuleBinary.reflectionData.boundResources) {
 
         auto descriptorType =
-          getDescriptorType(type, dimension, space == metrix::value_cast(gfx::DescriptorSpace::PER_BATCH_DYNAMIC));
+          getDescriptorType(type, dimension, space == metrix::value_cast(gfx::DescriptorSpace::PER_DRAW_DYNAMIC));
         auto stageFlags = gfx::ShaderStageFlagBits{ rawData_->stage };
         auto descriptorSetLayoutFlags = gfx::DescriptorSetLayoutFlagBits{};
         auto bindingFlags = gfx::BindingFlagBits{};

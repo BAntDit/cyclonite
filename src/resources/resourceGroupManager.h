@@ -9,6 +9,7 @@
 #include "resourceGroupManagerBase.h"
 #include <atomic>
 #include <bitset>
+#include <future>
 
 namespace cyclonite::resources {
 template<typename Config>
