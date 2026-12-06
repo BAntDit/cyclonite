@@ -45,11 +45,11 @@ auto TransformSystem::run(Root<Config>& root,
     if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::EARLY_UPDATE)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
-        return updateSceneTreeLevel(root.getSceneEntities(sceneRef), 0, 0);
+        return updateSceneTreeLevel(root.getSceneEntities(executionContext.sceneRef), 0, 0);
     } else if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
-        auto& ecs = root.getSceneEntities(sceneRef);
+        auto& ecs = root.getSceneEntities(executionContext.sceneRef);
         auto view = ecs.template getView<components::Transform>();
 
         for (auto&& [entity, transform] : view) {
