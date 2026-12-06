@@ -540,7 +540,7 @@ auto StaticHashTable<DataType, TableSize, Key...>::remove(const_iterator_t it) -
 
     removeEntryInternal(originalEntry, entry);
 
-    return (entry != table_data_t::invalid_hash_entry_v) ? const_iterator_t{ this, entry++ } : cend();
+    return (entry != table_data_t::invalid_hash_entry_v) ? const_iterator_t{ this, ++entry } : cend();
 }
 
 template<typename DataType, size_t TableSize, typename... Key>
@@ -553,7 +553,7 @@ auto StaticHashTable<DataType, TableSize, Key...>::remove(iterator_t it) -> iter
 
     removeEntryInternal(originalEntry, entry);
 
-    return (entry != table_data_t::invalid_hash_entry_v) ? iterator_t{ this, entry++ } : end();
+    return (entry != table_data_t::invalid_hash_entry_v) ? iterator_t{ this, ++entry } : end();
 }
 
 template<typename DataType, size_t TableSize, typename... Key>
