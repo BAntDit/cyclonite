@@ -195,7 +195,7 @@ public:
     [[nodiscard]] auto end() -> iterator_t { return iterator_t{ this, capacity() }; }
     [[nodiscard]] auto end() const -> const_iterator_t { return const_iterator_t{ this, capacity() }; }
     [[nodiscard]] auto cbegin() const -> const_iterator_t { return const_iterator_t{ this, size_t{ 0 } }; }
-    [[nodiscard]] auto cend() const -> const_iterator_t { return const_iterator_t{ this, size_t{ 0 } }; }
+    [[nodiscard]] auto cend() const -> const_iterator_t { return const_iterator_t{ this, capacity() }; }
 
     template<typename... KeyN>
     [[nodiscard]] auto find(KeyN&&... keyN) -> iterator_t
