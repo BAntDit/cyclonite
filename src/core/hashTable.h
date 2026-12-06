@@ -130,7 +130,7 @@ public:
         friend class StaticHashTable<DataType, TableSize, Key...>;
 
     public:
-        using data_t = std::conditional_t<IsConstant, table_data_t const*, table_data_t*>;
+        using data_t = std::conditional_t<IsConstant, table_data_t const, table_data_t>;
         using iterator_category = std::forward_iterator_tag;
         using difference_type = std::ptrdiff_t;
         using pointer = std::conditional_t<IsConstant, value_type const*, value_type*>;
@@ -159,17 +159,17 @@ public:
         Iterator();
 
     private:
-        Iterator(table_data_t* hashTableData, size_t pos);
+        Iterator(data_t* hashTableData, size_t pos);
 
         [[nodiscard]] auto index() const -> size_t { return index_; }
 
-        [[nodiscard]] auto data() const -> table_data_t* { return hashTableData_; }
+        [[nodiscard]] auto data() const -> data_t* { return hashTableData_; }
 
     private:
         void current();
         void next();
 
-        table_data_t* hashTableData_;
+        data_t* hashTableData_;
         size_t index_;
     };
 
@@ -262,7 +262,7 @@ StaticHashTable<DataType, TableSize, Key...>::Iterator<IsConstant>::Iterator()
 
 template<typename DataType, size_t TableSize, typename... Key>
 template<bool IsConstant>
-StaticHashTable<DataType, TableSize, Key...>::Iterator<IsConstant>::Iterator(table_data_t* hashTableData, size_t pos)
+StaticHashTable<DataType, TableSize, Key...>::Iterator<IsConstant>::Iterator(data_t* hashTableData, size_t pos)
   : hashTableData_{ hashTableData }
   , index_{ pos }
 {
