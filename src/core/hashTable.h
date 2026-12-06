@@ -527,7 +527,7 @@ auto StaticHashTable<DataType, TableSize, Key...>::remove(KeyN&&... keyN) -> ite
     requires(std::is_convertible_v<std::decay_t<KeyN>, Key> && ...)
 {
     auto entry = removeEntry(std::forward<KeyN>(keyN)...);
-    return (entry != table_data_t::invalid_hash_entry_v) ? iterator_t{ this, entry++ } : end();
+    return (entry != table_data_t::invalid_hash_entry_v) ? iterator_t{ this, ++entry } : end();
 }
 
 template<typename DataType, size_t TableSize, typename... Key>
