@@ -39,7 +39,7 @@ public:
 
     [[nodiscard]] auto getPassConstantStaging() -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>;
 
-    [[nodiscard]] auto getPassConstantBuffer() -> core::ResourceSharedRef;
+    [[nodiscard]] auto getPassConstantBuffer(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef;
 
     [[nodiscard]] auto depthPrePass() const -> core::ResourceSharedRef { return depthPrePassRef_; }
 
@@ -52,14 +52,14 @@ public:
 
     [[nodiscard]] auto pipelines() const -> decltype(auto) { return (pipelines_); }
 
-    [[nodiscard]] auto getPassDescriptorSet() -> core::ResourceSharedRef const&;
+    [[nodiscard]] auto getPassDescriptorSet(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef;
 
 private:
     auto scheduleTransfer() -> std::future<void>;
     auto completeTransfer() -> std::future<void>;
 
-    static constexpr size_t max_frames_ring_size_v = 16;
     static constexpr size_t max_pipeline_count_per_frame_v = 1024;
+    static constexpr size_t max_descriptors_count_v = 512;
     static constexpr size_t max_pass_constants_count_v = 64;
     static constexpr size_t max_draw_batch_count_v = 16 * 1024;
     static constexpr size_t max_draw_command_per_buffer_v = 16 * 1024;
@@ -72,10 +72,20 @@ private:
 
     core::ResourceSharedRef commonBindingSchemaRef_;
 
-    std::array<core::ResourceSharedRef, max_frames_ring_size_v> passDescriptorSets_;
-
     // key:: pipeline id
+    // resets in the end of the frame
     core::StaticHashTable<core::ResourceSharedRef, max_pipeline_count_per_frame_v, uint64_t> pipelines_;
+
+    // key::
+    // pass id
+    // scene id
+    // frame index
+    core::StaticHashTable<core::ResourceSharedRef, max_descriptors_count_v, uint64_t, uint64_t, uint64_t>
+      passDescriptorSets_;
+
+    // the same keys
+    core::StaticHashTable<core::ResourceSharedRef, max_descriptors_count_v, uint64_t, uint64_t, uint64_t>
+      passConstantBuffers_;
 
     // TODO:: replace with arrays
     // the same pass constants for all mesh passes
@@ -85,8 +95,6 @@ private:
                           max_pass_constants_count_v,
                           uint64_t>
       passConstantStagings_;
-
-    core::StaticHashTable<core::ResourceSharedRef, max_pass_constants_count_v, uint64_t> passConstantBuffers_;
 
     // keys:
     // 1. scene id

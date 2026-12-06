@@ -83,6 +83,7 @@ struct TransferCompletionPrerecordJob
 struct DepthPrePassPrerecordJob
 {
     MeshRenderSystem* system;
+    core::ResourceSharedRef sceneRef;
 
     void operator()()
     {
@@ -129,7 +130,12 @@ struct DepthPrePassPrerecordJob
                     auto& pipeline = pipelineRef.as<gfx::Pipeline>();
                     auto bindingSchemaRef = pipeline.bindingSchema();
 
-                    // TODO::
+                    auto passDescriptorSet = system->getPassDescriptorSet(sceneRef);
+
+                    commandListRecorder.bindDescriptorSet(
+                      gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, passDescriptorSet);
+
+                    // TODO:: bind per draw descriptor set
                 }
 
                 commandListRecorder.endRenderPass();
@@ -190,7 +196,7 @@ auto MeshRenderSystem::getPassConstantStaging() -> std::pair<core::ResourceShare
     return std::make_pair(bufferRef, staging);
 }
 
-auto MeshRenderSystem::getPassConstantBuffer() -> core::ResourceSharedRef
+auto MeshRenderSystem::getPassConstantBuffer(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef
 {
     auto result = core::ResourceSharedRef();
 
@@ -198,8 +204,11 @@ auto MeshRenderSystem::getPassConstantBuffer() -> core::ResourceSharedRef
     auto& submissionManager = device.queueSubmissionManager();
 
     auto frameIndex = submissionManager.currentSubmissionIndex();
+    auto sceneId = static_cast<uint64_t>(sceneRef.id());
+    // depth pre pass and gBuffer uses the same descriptor set
+    auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
 
-    if (auto it = passConstantBuffers_.find(frameIndex); it != passConstantBuffers_.end()) {
+    if (auto it = passConstantBuffers_.find(passId, sceneId, frameIndex); it != passConstantBuffers_.end()) {
         auto const& [_, ds] = *it;
         result = ds;
     } else {
@@ -210,27 +219,34 @@ auto MeshRenderSystem::getPassConstantBuffer() -> core::ResourceSharedRef
 
         result = core::ResourceSharedRef{ std::move(bufferNewRef) };
 
-        [[maybe_unused]] auto [itNew, success] = passConstantBuffers_.add(result, frameIndex);
+        [[maybe_unused]] auto [itNew, success] = passConstantBuffers_.add(result, passId, sceneId, frameIndex);
         assert(success);
     }
 
     return result;
 }
 
-auto MeshRenderSystem::getPassDescriptorSet() -> core::ResourceSharedRef const&
+auto MeshRenderSystem::getPassDescriptorSet(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef
 {
+    auto descriptorSetRef = core::ResourceSharedRef();
+
     auto& device = deviceRef_.as<gfx::Device>();
     auto& submissionManager = device.queueSubmissionManager();
 
     auto frameIndex = submissionManager.currentSubmissionIndex();
+    auto sceneId = static_cast<uint64_t>(sceneRef.id());
+    // depth pre pass and gBuffer uses the same descriptor set
+    auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
 
-    auto& descriptorSetRef = passDescriptorSets_[frameIndex];
+    auto descriptorSetIt = passDescriptorSets_.find(passId, sceneId, frameIndex);
 
-    if (!descriptorSetRef.valid()) {
-        auto constantBufferRef = getPassConstantBuffer();
+    if (descriptorSetIt == passDescriptorSets_.end()) {
+        auto constantBufferRef = getPassConstantBuffer(sceneRef);
 
         descriptorSetRef = device.allocateDescriptorSetBySchema(
           commonBindingSchemaRef_, metrix::value_cast(gfx::DescriptorSpace::PER_PASS), false);
+
+        auto& descriptorSet = descriptorSetRef.as<gfx::DescriptorSet>();
 
         auto resDesc = gfx::BufferResourceDescription{};
         resDesc.type = gfx::DescriptorType::UNIFORM_BUFFER;
@@ -241,10 +257,15 @@ auto MeshRenderSystem::getPassDescriptorSet() -> core::ResourceSharedRef const&
         descriptorWriteData.binding = 0;
         descriptorWriteData.desc = resDesc;
         descriptorWriteData.element = 0;
-        // descriptorWriteData.resource = constantBufferRef;
+        descriptorWriteData.resource = constantBufferRef;
 
-        // descriptorSet.update(std::span{ &descriptorWriteData, 1 });
-        // TODO::
+        descriptorSet.update(std::span{ &descriptorWriteData, 1 });
+
+        [[maybe_unused]] auto [itNew, success] = passDescriptorSets_.add(descriptorSetRef, passId, sceneId, frameIndex);
+        assert(success);
+    } else {
+        auto const& [_, ds] = *descriptorSetIt;
+        descriptorSetRef = ds;
     }
 
     return descriptorSetRef;
