@@ -143,6 +143,8 @@ private:
     // 1. geometryId
     // 2. stagingId
     core::StaticHashTable<uint32_t, max_draw_command_per_buffer_v, uint64_t, uint64_t> geometryIdToCommandIndex_;
+
+    bool isSubmissionResetRequired_;
 };
 
 template<size_t ExecutionStage, typename Config>
@@ -153,6 +155,46 @@ auto MeshRenderSystem::run(Root<Config>& root,
 {
     if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
+
+        isSubmissionResetRequired_ = false;
+
+        auto& device = deviceRef_.as<gfx::Device>();
+        auto& submissionManager = device.queueSubmissionManager();
+
+        auto frameIndex = submissionManager.currentSubmissionIndex();
+        auto sceneId = static_cast<uint64_t>(sceneRef.id());
+
+        auto& sceneRef = executionContext.sceneRef;
+        auto& ecs = root.getSceneEntities(sceneRef);
+
+        // keys:
+        // 1. scene id
+        // 2. pass id
+        // 3. pipeline id
+        // 4. frame index
+        auto nonIndexedDrawBatches = core::
+          StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>{};
+
+        auto indexedDrawBatches = core::
+          StaticHashTable<gfx::DrawIndexedIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>{};
+
+        auto meshView = ecs.template getView<components::Mesh>();
+
+        for (auto&& [entity, mesh] : meshView) {
+            for (auto&& [geometryRef, materialRef] : mesh.subMeshes()) {
+                auto geometryKey = static_cast<uint64_t>(geometryRef.id());
+                auto& geometry = geometryRef.as<Geometry>();
+                auto isIndexed = geometry.isIndexed();
+
+                auto& material = materialRef.as<Material>();
+                auto& technique = material.getPassTechnique(static_cast<uint64_t>(depthPrePassRef_.id()));
+                auto prePassPipelineKey = static_cast<uint64_t>(technique.pipelineRef.id());
+
+                // TODO:: make possible to create command
+            }
+        }
+        // TODO:: fill nonIndexedDrawBatchBufferStagings_, indexedDrawBatchBufferStagings_
+        // count draw batch count:
 
         /*auto& device = deviceRef_.as<gfx::Device>();
         auto& submissionManager = device.queueSubmissionManager();
