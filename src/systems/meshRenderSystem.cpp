@@ -120,7 +120,7 @@ struct DepthPrePassPrerecordJob
 
                 while (nonIndexedBatchStagingIt != nonIndexedDrawBatchStagings.end() &&
                        nonIndexedBatchBufferIt != nonIndexedDrawBatchBuffers.end()) {
-                    auto& [stagingKey, _] = *nonIndexedBatchStagingIt;
+                    auto& [stagingKey, commands] = *nonIndexedBatchStagingIt;
                     auto [sceneId, pipelineId, frameIndex] = stagingKey;
 
                     assert(system->pipelines().find(pipelineId) != system->pipelines().end());
@@ -136,13 +136,38 @@ struct DepthPrePassPrerecordJob
                     commandListRecorder.bindDescriptorSet(
                       gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, passDescriptorSet);
 
+                    // TODO:: buffer bariers
+
                     auto const& perDrawDescriptorSet =
                       std::as_const(*system).getPerDrawDescriptorSet(sceneRef, system->depthPrePass(), pipelineRef);
 
                     commandListRecorder.bindDescriptorSet(
                       gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
 
-                    // TODO:: now implement whole vertex shader
+                    auto& [multidrawBufferKey, commandsBufferRef] = *nonIndexedBatchBufferIt;
+
+                    commandListRecorder.drawIndirect(commandsBufferRef, 0, commands.commandCount());
+
+                    // TODO:: buffer bariers
+
+                    nonIndexedBatchStagingIt++;
+                    nonIndexedBatchBufferIt++;
+                }
+
+                auto& indexedDrawBatchStagings = system->indexedDrawBatchStagings();
+                auto& indexedDrawBatchBuffers = system->indexedDrawBatchBuffers();
+                assert(indexedDrawBatchStagings.size() == indexedDrawBatchBuffers.size());
+
+                auto indexedBatchStagingIt = indexedDrawBatchStagings.begin();
+                auto indexedBatchBufferIt = indexedDrawBatchBuffers.begin();
+
+                while (indexedBatchStagingIt != indexedDrawBatchStagings.end() &&
+                       indexedBatchBufferIt != indexedDrawBatchBuffers.end()) {
+
+                    // TODO:: draw indexed geometry
+
+                    indexedBatchStagingIt++;
+                    indexedBatchBufferIt++;
                 }
 
                 commandListRecorder.endRenderPass();

@@ -51,6 +51,10 @@ public:
 
     [[nodiscard]] auto nonIndexedDrawBatchBuffers() const -> decltype(auto) { return (nonIndexedDrawBatchBuffers_); }
 
+    [[nodiscard]] auto indexedDrawBatchStagings() const -> decltype(auto) { return (indexedDrawBatchBufferStagings_); }
+
+    [[nodiscard]] auto indexedDrawBatchBuffers() const -> decltype(auto) { return (indexedDrawBatchBuffers_); }
+
     [[nodiscard]] auto pipelines() const -> decltype(auto) { return (pipelines_); }
 
     [[nodiscard]] auto getPassDescriptorSet(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef;
