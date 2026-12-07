@@ -37,11 +37,12 @@ public:
 
     [[nodiscard]] auto getDevice() const -> core::ResourceSharedRef { return deviceRef_; }
 
-    [[nodiscard]] auto getPassConstantStaging() -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>;
+    [[nodiscard]] auto getPassConstantStaging(core::ResourceSharedRef const& sceneRef)
+      -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>;
 
     [[nodiscard]] auto getPassConstantBuffer(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef;
 
-    [[nodiscard]] auto depthPrePass() const -> core::ResourceSharedRef { return depthPrePassRef_; }
+    [[nodiscard]] auto depthPrePass() const -> core::ResourceSharedRef const& { return depthPrePassRef_; }
 
     [[nodiscard]] auto nonIndexedDrawBatchStagings() const -> decltype(auto)
     {
@@ -54,14 +55,23 @@ public:
 
     [[nodiscard]] auto getPassDescriptorSet(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef;
 
+    [[nodiscard]] auto getPerDrawDescriptorSet(core::ResourceSharedRef const& sceneRef,
+                                               core::ResourceSharedRef const& passRef,
+                                               core::ResourceSharedRef const& pipelineRef) const
+      -> core::ResourceSharedRef const&;
+
+    [[nodiscard]] auto getPerDrawDescriptorSet(core::ResourceSharedRef const& sceneRef,
+                                               core::ResourceSharedRef const& pipelineRef) -> core::ResourceSharedRef;
+
 private:
-    auto scheduleTransfer() -> std::future<void>;
+    auto scheduleTransfer(core::ResourceSharedRef const& sceneRef) -> std::future<void>;
     auto completeTransfer() -> std::future<void>;
 
     static constexpr size_t max_pipeline_count_per_frame_v = 1024;
     static constexpr size_t max_descriptors_count_v = 512;
     static constexpr size_t max_pass_constants_count_v = 64;
     static constexpr size_t max_draw_batch_count_v = 16 * 1024;
+    static constexpr size_t max_per_draw_descriptor_set_count_v = 4 * 16 * 1024;
     static constexpr size_t max_draw_command_per_buffer_v = 16 * 1024;
     static constexpr uint32_t initial_draw_command_count_v = 64;
 
@@ -73,7 +83,7 @@ private:
     core::ResourceSharedRef commonBindingSchemaRef_;
 
     // key:: pipeline id
-    // resets in the end of the frame
+    // resets in the end of the frame (for cusrrent scene)
     core::StaticHashTable<core::ResourceSharedRef, max_pipeline_count_per_frame_v, uint64_t> pipelines_;
 
     // key::
@@ -87,20 +97,32 @@ private:
     core::StaticHashTable<core::ResourceSharedRef, max_descriptors_count_v, uint64_t, uint64_t, uint64_t>
       passConstantBuffers_;
 
-    // TODO:: replace with arrays
     // the same pass constants for all mesh passes
-    // keys:
-    // frame index
+    // the same keys
     core::StaticHashTable<std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>,
                           max_pass_constants_count_v,
+                          uint64_t,
+                          uint64_t,
                           uint64_t>
       passConstantStagings_;
+
+    // keys:
+    // pass id,
+    // scene id,
+    // pipeline id
+    // frame index
+    core::StaticHashTable<core::ResourceSharedRef,
+                          max_per_draw_descriptor_set_count_v,
+                          uint64_t,
+                          uint64_t,
+                          uint64_t,
+                          uint64_t>
+      perDrawDescriptorSets_;
 
     // keys:
     // 1. scene id
     // 2. pipeline id
     // 3. frame index
-
     core::StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint8_t>
       nonIndexedDrawBatchBufferStagings_;
 

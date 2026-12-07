@@ -8,6 +8,7 @@ namespace {
 struct TransferPrerecordJob
 {
     MeshRenderSystem* system;
+    core::ResourceSharedRef sceneRef;
 
     void operator()()
     {
@@ -19,7 +20,7 @@ struct TransferPrerecordJob
 
         auto& submission = submissionRef.as<gfx::QueueSubmission>();
 
-        auto passConstantsBufferRef = system->getPassConstantBuffer();
+        auto passConstantsBufferRef = system->getPassConstantBuffer(sceneRef);
         auto [passStagingRef, _] = system->getPassConstantStaging();
 
         if (!submission.isExecutable()) {
@@ -135,7 +136,13 @@ struct DepthPrePassPrerecordJob
                     commandListRecorder.bindDescriptorSet(
                       gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, passDescriptorSet);
 
-                    // TODO:: bind per draw descriptor set
+                    auto const& perDrawDescriptorSet =
+                      std::as_const(*system).getPerDrawDescriptorSet(sceneRef, system->depthPrePass(), pipelineRef);
+
+                    commandListRecorder.bindDescriptorSet(
+                      gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
+
+                    // TODO:: now implement whole vertex shader
                 }
 
                 commandListRecorder.endRenderPass();
@@ -151,10 +158,11 @@ struct DepthPrePassPrerecordJob
 };
 }
 
-auto MeshRenderSystem::scheduleTransfer() -> std::future<void>
+auto MeshRenderSystem::scheduleTransfer(core::ResourceSharedRef const& sceneRef) -> std::future<void>
 {
     auto& taskManager = multithreading::Executor::threadExecutor().taskManager();
-    return taskManager.submitTask(TransferPrerecordJob{ .system = this }, multithreading::Purpose::Transfer);
+    return taskManager.submitTask(TransferPrerecordJob{ .system = this, .sceneRef = sceneRef },
+                                  multithreading::Purpose::Transfer);
 }
 
 auto MeshRenderSystem::completeTransfer() -> std::future<void>
@@ -163,7 +171,8 @@ auto MeshRenderSystem::completeTransfer() -> std::future<void>
     return taskManager.submitTask(TransferCompletionPrerecordJob{ .system = this }, multithreading::Purpose::Transfer);
 }
 
-auto MeshRenderSystem::getPassConstantStaging() -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>
+auto MeshRenderSystem::getPassConstantStaging(core::ResourceSharedRef const& sceneRef)
+  -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>
 {
     auto& device = deviceRef_.as<gfx::Device>();
     auto& submissionManager = device.queueSubmissionManager();
@@ -172,8 +181,11 @@ auto MeshRenderSystem::getPassConstantStaging() -> std::pair<core::ResourceShare
     auto* staging = std::add_pointer_t<shaders::MeshPassConstants>{ nullptr };
 
     auto frameIndex = submissionManager.currentSubmissionIndex();
+    auto sceneId = static_cast<uint64_t>(sceneRef.id());
+    // depth pre pass and gBuffer uses the same descriptor set
+    auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
 
-    if (auto it = passConstantStagings_.find(frameIndex); it != passConstantStagings_.end()) {
+    if (auto it = passConstantStagings_.find(passId, sceneId, frameIndex); it != passConstantStagings_.end()) {
         auto const& [_, pair] = *it;
         bufferRef = pair.first;
         staging = pair.second;
@@ -189,7 +201,7 @@ auto MeshRenderSystem::getPassConstantStaging() -> std::pair<core::ResourceShare
         staging = reinterpret_cast<shaders::MeshPassConstants*>(buffer.map());
 
         [[maybe_unused]] auto [itNew, success] =
-          passConstantStagings_.add(std::make_pair(bufferRef, staging), frameIndex);
+          passConstantStagings_.add(std::make_pair(bufferRef, staging), passId, sceneId, frameIndex);
         assert(success);
     }
 
@@ -269,6 +281,27 @@ auto MeshRenderSystem::getPassDescriptorSet(core::ResourceSharedRef const& scene
     }
 
     return descriptorSetRef;
+}
+
+auto MeshRenderSystem::getPerDrawDescriptorSet(core::ResourceSharedRef const& sceneRef,
+                                               core::ResourceSharedRef const& passRef,
+                                               core::ResourceSharedRef const& pipelineRef) const
+  -> core::ResourceSharedRef const&
+{
+    auto& device = deviceRef_.as<gfx::Device>();
+    auto& submissionManager = device.queueSubmissionManager();
+
+    auto frameIndex = submissionManager.currentSubmissionIndex();
+    auto sceneId = static_cast<uint64_t>(sceneRef.id());
+    auto passId = static_cast<uint64_t>(passRef.id());
+    auto pipelineId = static_cast<uint64_t>(pipelineRef.id());
+
+    auto it = perDrawDescriptorSets_.find(passId, sceneId, pipelineId, frameIndex);
+    assert(it != perDrawDescriptorSets_.end());
+
+    auto const& [k, v] = *it;
+
+    return v;
 }
 
 void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
