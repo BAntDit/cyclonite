@@ -4,13 +4,16 @@
 
 #if !defined(SHADER_CODE_ONLY)
 #include "typedefs.h"
-#define BINDLESS_BUFFER_HANDLER(type) uint64_t
-#else
-#define BINDLESS_BUFFER_HANDLER(type) vk::BufferPointer<type>
 #endif
 
 namespace cyclonite::shaders
 {
+struct Vertex
+{
+    float3 position;
+    float3 normal;
+};
+    
 struct Transform
 {
     float4 xAxisTranslationX;
@@ -20,12 +23,13 @@ struct Transform
 
 struct InstancedBatchData
 {
-    BINDLESS_BUFFER_HANDLER(Transform) transforms
+    uint64_t transforms;
+    uint64_t vertices;
 };
 
 struct MeshPassPerDrawData
 {
-    BINDLESS_BUFFER_HANDLER(InstancedBatchData) instancedBatchData;
+    uint64_t instancedBatchData;
 };
 }
 

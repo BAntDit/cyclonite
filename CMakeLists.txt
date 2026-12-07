@@ -34,6 +34,7 @@ endif()
 set(COMMON_SHADER_COMPILATION_ARGS "--target-platform all --HV 2021 --O3 ${GAPI_SHADER_COMPILATION_ARGS}")
 
 set(SHADER_SOURCES
+    "src/shaders/default.vs.hlsl --E main --T vs_6_9 -DSHADER_CODE_ONLY ${COMMON_SHADER_COMPILATION_ARGS}"
     "src/shaders/screen.fs.hlsl --E main --T ps_6_9 ${COMMON_SHADER_COMPILATION_ARGS}"
     "src/shaders/screen.vs.hlsl --E main --T vs_6_9 ${COMMON_SHADER_COMPILATION_ARGS}"
     "src/shaders/testTriangle.vs.hlsl --E main --T vs_6_9 ${COMMON_SHADER_COMPILATION_ARGS}"
