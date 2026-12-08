@@ -437,6 +437,18 @@ auto Device::createSignal(SignalType signalType, uint64_t initialValue /* = 0*/)
     return result;
 }
 
+auto Device::createDrawIndirectCommands(uint32_t initialCommandCount) -> gfx::DrawIndirectCommands
+{
+    auto deviceRef = getSharedFromThis(this);
+    return gfx::DrawIndirectCommands{ deviceRef, initialCommandCount };
+}
+
+auto Device::createIndexedDrawIndirectCommands(uint32_t initialCommandCount) -> gfx::DrawIndexedIndirectCommands
+{
+    auto deviceRef = getSharedFromThis(this);
+    return gfx::DrawIndexedIndirectCommands{ deviceRef, initialCommandCount };
+}
+
 auto Device::createBuffer(GpuMemoryAllocationFlagBits allocationFlags,
                           BufferUsageFlagBits usageFlags,
                           size_t size) -> core::ResourceUniqueRef

@@ -162,7 +162,7 @@ auto MeshRenderSystem::run(Root<Config>& root,
         auto& submissionManager = device.queueSubmissionManager();
 
         auto frameIndex = submissionManager.currentSubmissionIndex();
-        auto sceneId = static_cast<uint64_t>(sceneRef.id());
+        auto sceneId = static_cast<uint64_t>(executionContext.sceneRef.id());
 
         auto& sceneRef = executionContext.sceneRef;
         auto& ecs = root.getSceneEntities(sceneRef);
@@ -175,18 +175,22 @@ auto MeshRenderSystem::run(Root<Config>& root,
         auto nonIndexedDrawBatches = core::
           StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>{};
 
-        auto indexedDrawBatches = core::
-          StaticHashTable<gfx::DrawIndexedIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>{};
+        auto indexedDrawBatches = core::StaticHashTable<gfx::DrawIndexedIndirectCommands,
+                                                        max_draw_batch_count_v,
+                                                        uint64_t,
+                                                        uint64_t,
+                                                        uint64_t,
+                                                        uint64_t>{};
 
         auto meshView = ecs.template getView<components::Mesh>();
 
         for (auto&& [entity, mesh] : meshView) {
             for (auto&& [geometryRef, materialRef] : mesh.subMeshes()) {
                 auto geometryKey = static_cast<uint64_t>(geometryRef.id());
-                auto& geometry = geometryRef.as<Geometry>();
+                auto& geometry = geometryRef.template as<Geometry>();
                 auto isIndexed = geometry.isIndexed();
 
-                auto& material = materialRef.as<Material>();
+                auto& material = materialRef.template as<Material>();
                 auto& technique = material.getPassTechnique(static_cast<uint64_t>(depthPrePassRef_.id()));
                 auto prePassPipelineKey = static_cast<uint64_t>(technique.pipelineRef.id());
 

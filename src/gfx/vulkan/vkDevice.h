@@ -14,6 +14,8 @@
 #include "gfx/color.h"
 #include "gfx/common.h"
 #include "gfx/config.h"
+#include "gfx/drawIndexedIndirectCommands.h"
+#include "gfx/drawIndirectCommands.h"
 #include "gfx/queueSubmissionManager.h"
 #include "handle.h"
 #include "multithreading/common.h"
@@ -73,6 +75,11 @@ public:
     [[nodiscard]] auto limits() const -> DeviceLimits const& { return limits_; }
 
     [[nodiscard]] auto createSignal(SignalType signalType, uint64_t initialValue = 0) -> core::ResourceUniqueRef;
+
+    [[nodiscard]] auto createDrawIndirectCommands(uint32_t initialCommandCount) -> gfx::DrawIndirectCommands;
+
+    [[nodiscard]] auto createIndexedDrawIndirectCommands(uint32_t initialCommandCount)
+      -> gfx::DrawIndexedIndirectCommands;
 
     [[nodiscard]] auto createRenderWindow(uint32_t width,
                                           uint32_t height,
