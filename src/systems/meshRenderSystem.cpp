@@ -339,7 +339,10 @@ auto MeshRenderSystem::resetPrevFrameDrawCommands(core::ResourceSharedRef const&
         auto frameIndex = submissionManager.currentSubmissionIndex();
         auto sceneId = static_cast<uint64_t>(sceneRef.id());
 
-        for(auto& [k, v] : nonIndexedDrawBatchBufferStagings_) {
+        auto prePassId = static_cast<uint64_t>(depthPrePassRef_.id());
+        auto gBufferPassId = static_cast<uint64_t>(gBufferPassRef_.id());
+
+        for (auto& [k, v] : nonIndexedDrawBatchBufferStagings_) {
             auto [s, _0, _1, fi] = k;
             if (s == sceneId && fi == frameIndex) {
                 v.reset();
@@ -353,6 +356,96 @@ auto MeshRenderSystem::resetPrevFrameDrawCommands(core::ResourceSharedRef const&
             }
         }
     });
+}
+
+auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
+                                     core::ResourceSharedRef const& materialRef,
+                                     uint64_t passId,
+                                     uint64_t sceneId,
+                                     uint64_t frameIndex) -> bool
+{
+    auto submissionResetRequired = false;
+
+    auto geometryId = static_cast<uint64_t>(geometryRef.id());
+    auto& geometry = geometryRef.template as<Geometry>();
+    auto isIndexed = geometry.isIndexed();
+
+    auto& material = materialRef.template as<Material>();
+    auto& technique = material.getPassTechnique(passId);
+    auto prePassPipelineId = static_cast<uint64_t>(technique.pipelineRef.id());
+
+    if (!isIndexed) {
+        auto batchIt = nonIndexedDrawBatchBufferStagings_.find(sceneId, passId, prePassPipelineId, frameIndex);
+
+        if (batchIt == nonIndexedDrawBatchBufferStagings_.end()) { // new batch
+            submissionResetRequired = true;
+            auto [newIt, success] = nonIndexedDrawBatchBufferStagings_.add(
+              gfx::DrawIndirectCommands{ deviceRef_, 1 }, sceneId, passId, prePassPipelineId, frameIndex);
+            if (success) {
+                assert(false);
+                return submissionResetRequired;
+            }
+            batchIt = newIt;
+        }
+        auto& [k, commands] = *batchIt;
+
+        if (auto commandIndex = commands.commandIndex(geometryId, 0, geometry.vertexCount());
+            commandIndex != std::numeric_limits<size_t>::max()) {
+            commands.instanceCount(commandIndex) += 1;
+        } else { // new command
+            commands.addCommand(geometryId, geometry.vertexCount(), 0, 1, 0);
+        }
+    } else {
+        auto batchIt = indexedDrawBatchBufferStagings_.find(sceneId, passId, prePassPipelineId, frameIndex);
+
+        if (batchIt == indexedDrawBatchBufferStagings_.end()) {
+            submissionResetRequired = true;
+            auto [newIt, success] = indexedDrawBatchBufferStagings_.add(
+              gfx::DrawIndexedIndirectCommands{ deviceRef_, 1 }, sceneId, passId, prePassPipelineId, frameIndex);
+            if (success) {
+                assert(false);
+                return submissionResetRequired;
+            }
+            batchIt = newIt;
+        }
+        auto& [k, commands] = *batchIt;
+
+        if (auto commandIndex = commands.commandIndex(geometryId, 0, geometry.firstIndex(), geometry.indexCount());
+            commandIndex != std::numeric_limits<size_t>::max()) {
+            commands.instanceCount(commandIndex) += 1;
+        } else { // new command
+            commands.addCommand(geometryId, geometry.indexCount(), geometry.firstIndex(), 0, 1, 0);
+        }
+    }
+
+    return submissionResetRequired;
+}
+
+auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) -> bool
+{
+    auto stagingIt = nonIndexedDrawBatchBufferStagings_.begin();
+    while (stagingIt != nonIndexedDrawBatchBufferStagings_.end()) {
+        auto& [k, v] = *stagingIt;
+        auto [scene, pass, pipeline, frame] = k;
+
+        if (scene != sceneId || frame != frameIndex) {
+            stagingIt++;
+            continue;
+        }
+
+        if (v.commandCount() != 0) {
+            v.validateStaging();
+
+            // TODO:: 
+
+            stagingIt++;
+            continue;
+        }
+
+        assert(nonIndexedDrawBatchBuffers_.at(sceneId, pass, pipeline, frameIndex) != nullptr);
+        nonIndexedDrawBatchBuffers_.remove(sceneId, pass, pipeline, frameIndex);
+        stagingIt = nonIndexedDrawBatchBufferStagings_.remove(stagingIt);
+    }
 }
 
 void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,

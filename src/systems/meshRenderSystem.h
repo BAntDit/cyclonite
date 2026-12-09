@@ -68,6 +68,14 @@ public:
                                                core::ResourceSharedRef const& pipelineRef) -> core::ResourceSharedRef;
 
 private:
+    auto handleSubMesh(core::ResourceSharedRef const& geometryRef,
+                       core::ResourceSharedRef const& materialRef,
+                       uint64_t passId,
+                       uint64_t sceneId,
+                       uint64_t frameIndex) -> bool;
+
+    auto validateBatches(uint64_t sceneId, uint64_t frameIndex) -> bool;
+
     auto resetPrevFrameDrawCommands(core::ResourceSharedRef const& sceneRef) -> std::future<void>;
 
     auto scheduleTransfer(core::ResourceSharedRef const& sceneRef) -> std::future<void>;
@@ -137,7 +145,7 @@ private:
       StaticHashTable<gfx::DrawIndexedIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
         indexedDrawBatchBufferStagings_;
 
-    core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint8_t>
+    core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
       nonIndexedDrawBatchBuffers_;
 
     core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint8_t>
@@ -185,24 +193,19 @@ auto MeshRenderSystem::run(Root<Config>& root,
                 auto& geometry = geometryRef.template as<Geometry>();
                 auto isIndexed = geometry.isIndexed();
 
-                auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
+                auto prePassId = static_cast<uint64_t>(depthPrePassRef_.id());
+                isSubmissionResetRequired_ |= handleSubMesh(geometryRef, materialRef, prePassId, sceneId, frameIndex);
 
-                auto& material = materialRef.template as<Material>();
-                auto& technique = material.getPassTechnique(passId);
-                auto prePassPipelineId = static_cast<uint64_t>(technique.pipelineRef.id());
+                auto gBufferPassId = static_cast<uint64_t>(gBufferPassRef_.id());
+                isSubmissionResetRequired_ |=
+                  handleSubMesh(geometryRef, materialRef, gBufferPassId, sceneId, frameIndex);
+            } // all submeshes
+        } // all meshes cycle
 
-                if (!isIndexed) {
-                    auto batchIt =
-                      nonIndexedDrawBatchBufferStagings_.find(sceneId, passId, prePassPipelineId, frameIndex);
+        if (currentSceneActualPrePassDrawCommandsCount < currentSceneExpectedPrePassDrawCommandsCount_ ||
+            currentSceneActualGBufferDrawCommandsCount < currentSceneExpectedGBufferDrawCommandsCount_) {
 
-                    if (batchIt != nonIndexedDrawBatchBufferStagings_.end()) { // new batch
-                        isSubmissionResetRequired_ = true;
-
-                        // nonIndexedDrawBatchBufferStagings_.
-                    }
-                } else {
-                }
-            }
+            // TODO:: remove empty batches
         }
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
