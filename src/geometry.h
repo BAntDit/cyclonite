@@ -58,6 +58,10 @@ public:
     void setupBufferLayout(AttributeContainer&& attributes);
 
     [[nodiscard]] auto isIndexed() const -> bool { return indices_.indexCount() > 0; }
+    
+    [[nodiscard]] auto firstIndex() const -> uint32_t { return indices_.firstIndex(); }
+    
+    [[nodiscard]] auto indexCount() const -> uint32_t { return indices_.indexCount(); }
 
     [[nodiscard]] auto vertexCount() const -> uint32_t { return vertexCount_; }
 
