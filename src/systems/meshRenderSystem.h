@@ -125,9 +125,10 @@ private:
 
     // keys:
     // 1. scene id
-    // 2. pipeline id
-    // 3. frame index
-    core::StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint8_t>
+    // 2. pass id
+    // 3. pipeline id
+    // 4. frame index
+    core::StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
       nonIndexedDrawBatchBufferStagings_;
 
     core::StaticHashTable<gfx::DrawIndexedIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint8_t>
@@ -167,21 +168,6 @@ auto MeshRenderSystem::run(Root<Config>& root,
         auto& sceneRef = executionContext.sceneRef;
         auto& ecs = root.getSceneEntities(sceneRef);
 
-        // keys:
-        // 1. scene id
-        // 2. pass id
-        // 3. pipeline id
-        // 4. frame index
-        auto nonIndexedDrawBatches = core::
-          StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>{};
-
-        auto indexedDrawBatches = core::StaticHashTable<gfx::DrawIndexedIndirectCommands,
-                                                        max_draw_batch_count_v,
-                                                        uint64_t,
-                                                        uint64_t,
-                                                        uint64_t,
-                                                        uint64_t>{};
-
         auto meshView = ecs.template getView<components::Mesh>();
 
         for (auto&& [entity, mesh] : meshView) {
@@ -190,11 +176,20 @@ auto MeshRenderSystem::run(Root<Config>& root,
                 auto& geometry = geometryRef.template as<Geometry>();
                 auto isIndexed = geometry.isIndexed();
 
-                auto& material = materialRef.template as<Material>();
-                auto& technique = material.getPassTechnique(static_cast<uint64_t>(depthPrePassRef_.id()));
-                auto prePassPipelineKey = static_cast<uint64_t>(technique.pipelineRef.id());
+                auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
 
-                // TODO:: make possible to create command
+                auto& material = materialRef.template as<Material>();
+                auto& technique = material.getPassTechnique(passId);
+                auto prePassPipelineId = static_cast<uint64_t>(technique.pipelineRef.id());
+
+                if (!isIndexed) {
+                    auto batchIt =
+                      nonIndexedDrawBatchBufferStagings_.find(sceneId, passId, prePassPipelineId, frameIndex);
+
+                    if (batchIt != nonIndexedDrawBatchBufferStagings_.end()) { // new batch
+                        isSubmissionResetRequired_ = true;
+                    }
+                }
             }
         }
         // TODO:: fill nonIndexedDrawBatchBufferStagings_, indexedDrawBatchBufferStagings_

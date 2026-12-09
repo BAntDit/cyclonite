@@ -9,6 +9,7 @@ DrawIndexedIndirectCommands::DrawIndexedIndirectCommands(core::ResourceSharedRef
   : deviceRef_{ deviceRef }
   , stagingRef_{}
   , shadowBuffer_{}
+  , geometryToCommand_{}
   , commandsPtr_{ nullptr }
   , commandCount_{ 0 }
   , state_{ DrawIndirectCommandState::UPDATE_NOTHING }
@@ -98,14 +99,40 @@ auto DrawIndexedIndirectCommands::firstInstance(size_t commandIndex) -> uint32_t
     return shadowBuffer_[commandIndex].firstInstance;
 }
 
-void DrawIndexedIndirectCommands::addCommand(uint32_t indexCount,
+auto DrawIndexedIndirectCommands::commandIndex(uint64_t geometryId,
+                                               int32_t vertexOffset,
+                                               uint32_t firstIndex,
+                                               uint32_t indexCount) const -> size_t
+{
+    auto idx = std::numeric_limits<size_t>::max();
+    if (auto it = geometryToCommand_.find(std::make_tuple(geometryId, vertexOffset, firstIndex, indexCount));
+        it != geometryToCommand_.end()) {
+        idx = it->second;
+    }
+    return idx;
+}
+
+void DrawIndexedIndirectCommands::addCommand(uint64_t geometryId,
+                                             uint32_t indexCount,
                                              uint32_t firstIndex,
                                              int32_t vertexOffset,
                                              uint32_t instanceCount,
                                              uint32_t firstInstance)
 {
-    // TODO:: resize commands
+    if (geometryToCommand_.contains(std::make_tuple(geometryId, vertexOffset, firstIndex, indexCount))) {
+        assert(false);
+        return;
+    }
 
+    if (shadowBuffer_.size() == commandCount_) {
+        shadowBuffer_.resize(commandCount_ * 2);
+    }
+
+    auto [it, success] =
+      geometryToCommand_.emplace(std::make_tuple(geometryId, vertexOffset, firstIndex, indexCount), commandCount_);
+    assert(success);
+
+    assert(commandCount_ < shadowBuffer_.size());
     auto& command = shadowBuffer_[commandCount_++];
     command.indexCount = indexCount;
     command.firstIndex = firstIndex;

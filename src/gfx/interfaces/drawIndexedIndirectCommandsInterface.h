@@ -9,7 +9,7 @@
 
 namespace cyclonite::gfx::interfaces {
 template<typename T>
-concept DrawIndexedIndirectCommandsConcept = requires(T& t, T const& ct, size_t s, int32_t o) {
+concept DrawIndexedIndirectCommandsConcept = requires(T& t, T const& ct, size_t s, int32_t o, uint64_t i64) {
     { ct.commandCount() } -> std::same_as<uint32_t>;
 
     { ct.capacity() } -> std::same_as<uint32_t>;
@@ -40,9 +40,13 @@ concept DrawIndexedIndirectCommandsConcept = requires(T& t, T const& ct, size_t 
 
     { t.firstInstance(s) } -> std::same_as<uint32_t&>;
 
-    { t.addCommand(s, s, o, s, s) } -> std::same_as<void>;
+    { ct.commandIndex(i64, o, s, s) } -> std::same_as<size_t>;
+
+    { t.addCommand(i64, s, s, o, s, s) } -> std::same_as<void>;
 
     { t.validateStaging() } -> std::same_as<void>;
+
+    { t.reset() } -> std::same_as<void>;
 };
 
 template<DrawIndexedIndirectCommandsConcept PlatformImplementation>
@@ -54,10 +58,12 @@ public:
     using PlatformImplementation::addCommand;
     using PlatformImplementation::capacity;
     using PlatformImplementation::commandCount;
+    using PlatformImplementation::commandIndex;
     using PlatformImplementation::firstIndex;
     using PlatformImplementation::firstInstance;
     using PlatformImplementation::indexCount;
     using PlatformImplementation::instanceCount;
+    using PlatformImplementation::reset;
     using PlatformImplementation::staging;
     using PlatformImplementation::state;
     using PlatformImplementation::validateStaging;

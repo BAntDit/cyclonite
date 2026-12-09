@@ -11,6 +11,7 @@ DrawIndirectCommands::DrawIndirectCommands(core::ResourceSharedRef const& device
   : deviceRef_{ deviceRef }
   , stagingRef_{}
   , shadowBuffer_{}
+  , geometryToCommand_{}
   , commandsPtr_{ nullptr }
   , commandCount_{ 0 }
   , state_{ DrawIndirectCommandState::UPDATE_NOTHING }
@@ -30,14 +31,28 @@ DrawIndirectCommands::DrawIndirectCommands(core::ResourceSharedRef const& device
     commandsPtr_ = reinterpret_cast<VkDrawIndirectCommand*>(staging.map());
 }
 
-void DrawIndirectCommands::addCommand(uint32_t vertexCount,
+void DrawIndirectCommands::addCommand(uint64_t geometryId,
+                                      uint32_t vertexCount,
                                       uint32_t firstVertex,
                                       uint32_t instanceCount,
                                       uint32_t firstInstance)
 {
-    // TODO:: resize commands
+    if (geometryToCommand_.contains(std::make_tuple(geometryId, firstVertex, vertexCount))) {
+        assert(false);
+        return;
+    }
 
+    if (shadowBuffer_.size() == commandCount_) {
+        shadowBuffer_.resize(commandCount_ * 2);
+    }
+
+    auto [it, success] =
+      geometryToCommand_.emplace(std::make_tuple(geometryId, firstVertex, vertexCount), commandCount_);
+    assert(success);
+
+    assert(commandCount_ < shadowBuffer_.size());
     auto& command = shadowBuffer_[commandCount_++];
+
     command.vertexCount = vertexCount;
     command.firstVertex = firstVertex;
     command.instanceCount = instanceCount;
@@ -102,6 +117,16 @@ auto DrawIndirectCommands::firstInstance(size_t commandIndex) -> uint32_t&
     return shadowBuffer_[commandIndex].firstInstance;
 }
 
+auto DrawIndirectCommands::commandIndex(uint64_t geometryId, uint32_t firstVertex, uint32_t vertexCount) const -> size_t
+{
+    auto idx = std::numeric_limits<size_t>::max();
+    if (auto it = geometryToCommand_.find(std::make_tuple(geometryId, firstVertex, vertexCount));
+        it != geometryToCommand_.end()) {
+        idx = it->second;
+    }
+    return idx;
+}
+
 void DrawIndirectCommands::validateStaging()
 {
     auto readIndex = size_t{ 0 };
@@ -140,5 +165,13 @@ void DrawIndirectCommands::validateStaging()
     }
 
     state_ = DrawIndirectCommandState::UPDATE_HW_BUFFER;
+}
+
+void DrawIndirectCommands::reset()
+{
+    commandCount_ = 0;
+    shadowBuffer_.clear();
+    geometryToCommand_.clear();
+    state_ = DrawIndirectCommandState::UPDATE_NOTHING;
 }
 }

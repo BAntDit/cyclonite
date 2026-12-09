@@ -8,7 +8,7 @@
 
 namespace cyclonite::gfx::interfaces {
 template<typename T>
-concept DrawIndirectCommandsConcept = requires(T& t, T const& ct, size_t s) {
+concept DrawIndirectCommandsConcept = requires(T& t, T const& ct, size_t s, uint64_t i64) {
     { ct.commandCount() } -> std::same_as<uint32_t>;
 
     { ct.capacity() } -> std::same_as<uint32_t>;
@@ -35,9 +35,13 @@ concept DrawIndirectCommandsConcept = requires(T& t, T const& ct, size_t s) {
 
     { t.firstInstance(s) } -> std::same_as<uint32_t&>;
 
-    { t.addCommand(s, s, s, s) } -> std::same_as<void>;
+    { ct.commandIndex(i64, s, s) } -> std::same_as<size_t>;
+
+    { t.addCommand(i64, s, s, s, s) } -> std::same_as<void>;
 
     { t.validateStaging() } -> std::same_as<void>;
+
+    { t.reset() } -> std::same_as<void>;
 };
 
 template<DrawIndirectCommandsConcept PlatformImplementation>
@@ -49,9 +53,11 @@ public:
     using PlatformImplementation::addCommand;
     using PlatformImplementation::capacity;
     using PlatformImplementation::commandCount;
+    using PlatformImplementation::commandIndex;
     using PlatformImplementation::firstInstance;
     using PlatformImplementation::firstVertex;
     using PlatformImplementation::instanceCount;
+    using PlatformImplementation::reset;
     using PlatformImplementation::staging;
     using PlatformImplementation::state;
     using PlatformImplementation::validateStaging;

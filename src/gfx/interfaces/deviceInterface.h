@@ -7,8 +7,6 @@
 
 #include "core/resourceSharedRef.h"
 #include "gfx/common.h"
-#include "gfx/drawIndexedIndirectCommands.h"
-#include "gfx/drawIndirectCommands.h"
 #include "multithreading/common.h"
 #include <concepts>
 #include <metrix/type_list.h>
@@ -42,10 +40,6 @@ concept DeviceConcept = requires(T t,
     { t.createSignal(st, c) } -> std::same_as<core::ResourceUniqueRef>;
 
     { t.createCommandPool(a, cp) } -> std::same_as<core::ResourceUniqueRef>;
-
-    { t.createDrawIndirectCommands(a) } -> std::same_as<gfx::DrawIndirectCommands>;
-
-    { t.createIndexedDrawIndirectCommands(a) } -> std::same_as<gfx::DrawIndexedIndirectCommands>;
 
     requires std::is_member_function_pointer_v<decltype(&T::createRenderPassWithRenderWindow)>;
 
@@ -133,8 +127,6 @@ public:
     using PlatformImplementation::allocateDescriptorSetBySchema;
     using PlatformImplementation::createBuffer;
     using PlatformImplementation::createCommandPool;
-    using PlatformImplementation::createDrawIndirectCommands;
-    using PlatformImplementation::createIndexedDrawIndirectCommands;
     using PlatformImplementation::createOneTimeQueueSubmission;
     using PlatformImplementation::createRenderWindow;
     using PlatformImplementation::createSampler;
