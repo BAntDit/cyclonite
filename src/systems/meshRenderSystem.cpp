@@ -423,6 +423,8 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
 
 auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) -> bool
 {
+    bool submissionResetRequired = false;
+
     auto stagingIt = nonIndexedDrawBatchBufferStagings_.begin();
     while (stagingIt != nonIndexedDrawBatchBufferStagings_.end()) {
         auto& [k, v] = *stagingIt;
@@ -436,7 +438,14 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
         if (v.commandCount() != 0) {
             v.validateStaging();
 
-            // TODO:: 
+            auto bufferIt = nonIndexedDrawBatchBuffers_.find(sceneId, pass, pipeline, frameIndex);
+            if (bufferIt == nonIndexedDrawBatchBuffers_.end()) {
+                submissionResetRequired = true;
+
+                // TODO:: create
+            } else {
+                // TODO:: test size
+            }
 
             stagingIt++;
             continue;
@@ -445,7 +454,13 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
         assert(nonIndexedDrawBatchBuffers_.at(sceneId, pass, pipeline, frameIndex) != nullptr);
         nonIndexedDrawBatchBuffers_.remove(sceneId, pass, pipeline, frameIndex);
         stagingIt = nonIndexedDrawBatchBufferStagings_.remove(stagingIt);
+
+        submissionResetRequired = true;
     }
+
+    // TODO:: the same for indexed
+
+    return submissionResetRequired;
 }
 
 void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,

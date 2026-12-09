@@ -202,11 +202,9 @@ auto MeshRenderSystem::run(Root<Config>& root,
             } // all submeshes
         } // all meshes cycle
 
-        if (currentSceneActualPrePassDrawCommandsCount < currentSceneExpectedPrePassDrawCommandsCount_ ||
-            currentSceneActualGBufferDrawCommandsCount < currentSceneExpectedGBufferDrawCommandsCount_) {
+        validateBatches(sceneId, frameIndex);
 
-            // TODO:: remove empty batches
-        }
+        // TODO:: prepare batch data
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
