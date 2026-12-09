@@ -16,19 +16,7 @@ DrawIndirectCommands::DrawIndirectCommands(core::ResourceSharedRef const& device
   , commandCount_{ 0 }
   , state_{ DrawIndirectCommandState::UPDATE_NOTHING }
 {
-    auto& device = deviceRef_.as<gfx::Device>();
-
-    stagingRef_ =
-      device.createBuffer(gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE,
-                                                            gfx::GpuMemoryAllocationFlags::PERSISTENT_MAPPED_MEMORY },
-                          gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::TRANSFER_SRC },
-                          sizeof(VkDrawIndirectCommand) * initialCommandCount);
-
     shadowBuffer_.resize(initialCommandCount);
-
-    auto& staging = stagingRef_.as<gfx::Buffer>();
-
-    commandsPtr_ = reinterpret_cast<VkDrawIndirectCommand*>(staging.map());
 }
 
 void DrawIndirectCommands::addCommand(uint64_t geometryId,
@@ -132,6 +120,32 @@ void DrawIndirectCommands::validateStaging()
     auto readIndex = size_t{ 0 };
     auto writeIndex = size_t{ 0 };
     auto copySkipped = false;
+
+    auto byteSize = commandCount_ * sizeof(VkDrawIndirectCommand);
+
+    if (stagingRef_.valid()) {
+        auto& staging = stagingRef_.as<gfx::Buffer>();
+        auto size = staging.size();
+
+        if (size < byteSize) {
+            stagingRef_ = core::ResourceSharedRef{};
+            commandsPtr_ = nullptr;
+        }
+    }
+
+    auto& device = deviceRef_.as<gfx::Device>();
+
+    if (!stagingRef_.valid()) {
+        stagingRef_ = device.createBuffer(
+          gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE,
+                                            gfx::GpuMemoryAllocationFlags::PERSISTENT_MAPPED_MEMORY },
+          gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::TRANSFER_SRC },
+          byteSize);
+
+        auto& staging = stagingRef_.as<gfx::Buffer>();
+
+        commandsPtr_ = reinterpret_cast<VkDrawIndirectCommand*>(staging.map());
+    }
 
     commandCount_ = 0;
 
