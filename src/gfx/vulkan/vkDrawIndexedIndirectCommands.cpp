@@ -182,4 +182,12 @@ void DrawIndexedIndirectCommands::validateStaging()
 
     state_ = DrawIndirectCommandState::UPDATE_HW_BUFFER;
 }
+
+void DrawIndexedIndirectCommands::reset()
+{
+    commandCount_ = 0;
+    shadowBuffer_.clear();
+    geometryToCommand_.clear();
+    state_ = DrawIndirectCommandState::UPDATE_NOTHING;
+}
 }
