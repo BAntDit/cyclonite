@@ -329,6 +329,32 @@ auto MeshRenderSystem::getPerDrawDescriptorSet(core::ResourceSharedRef const& sc
     return v;
 }
 
+auto MeshRenderSystem::resetPrevFrameDrawCommands(core::ResourceSharedRef const& sceneRef) -> std::future<void>
+{
+    auto& taskManager = multithreading::Executor::threadExecutor().taskManager();
+    return taskManager.submitTask([this, &sceneRef]() -> void {
+        auto& device = deviceRef_.as<gfx::Device>();
+        auto& submissionManager = device.queueSubmissionManager();
+
+        auto frameIndex = submissionManager.currentSubmissionIndex();
+        auto sceneId = static_cast<uint64_t>(sceneRef.id());
+
+        for(auto& [k, v] : nonIndexedDrawBatchBufferStagings_) {
+            auto [s, _0, _1, fi] = k;
+            if (s == sceneId && fi == frameIndex) {
+                v.reset();
+            }
+        }
+
+        for (auto& [k, v] : indexedDrawBatchBufferStagings_) {
+            auto [s, _0, _1, fi] = k;
+            if (s == sceneId && fi == frameIndex) {
+                v.reset();
+            }
+        }
+    });
+}
+
 void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
                             ExecutionContext& executionContext,
                             std::string_view depthPrePassName,

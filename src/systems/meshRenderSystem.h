@@ -68,7 +68,6 @@ public:
                                                core::ResourceSharedRef const& pipelineRef) -> core::ResourceSharedRef;
 
 private:
-    // TODO::
     auto resetPrevFrameDrawCommands(core::ResourceSharedRef const& sceneRef) -> std::future<void>;
 
     auto scheduleTransfer(core::ResourceSharedRef const& sceneRef) -> std::future<void>;
@@ -134,8 +133,9 @@ private:
     core::StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
       nonIndexedDrawBatchBufferStagings_;
 
-    core::StaticHashTable<gfx::DrawIndexedIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint8_t>
-      indexedDrawBatchBufferStagings_;
+    core::
+      StaticHashTable<gfx::DrawIndexedIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
+        indexedDrawBatchBufferStagings_;
 
     core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint8_t>
       nonIndexedDrawBatchBuffers_;
@@ -163,7 +163,7 @@ auto MeshRenderSystem::run(Root<Config>& root,
         (void)root;
 
         return resetPrevFrameDrawCommands(executionContext.sceneRef);
-    } if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
+    } else if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
         isSubmissionResetRequired_ = false;
@@ -201,7 +201,6 @@ auto MeshRenderSystem::run(Root<Config>& root,
                         // nonIndexedDrawBatchBufferStagings_.
                     }
                 } else {
-
                 }
             }
         }
