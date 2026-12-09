@@ -68,6 +68,9 @@ public:
                                                core::ResourceSharedRef const& pipelineRef) -> core::ResourceSharedRef;
 
 private:
+    // TODO::
+    auto resetPrevFrameDrawCommands(core::ResourceSharedRef const& sceneRef) -> std::future<void>;
+
     auto scheduleTransfer(core::ResourceSharedRef const& sceneRef) -> std::future<void>;
     auto completeTransfer() -> std::future<void>;
 
@@ -154,7 +157,13 @@ auto MeshRenderSystem::run(Root<Config>& root,
                            std::shared_future<void>& prevSystemFutures,
                            ExecutionContext& executionContext) -> std::future<void>
 {
-    if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
+    if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::EARLY_UPDATE)) {
+        (void)prevStageFutures;
+        (void)prevSystemFutures;
+        (void)root;
+
+        return resetPrevFrameDrawCommands(executionContext.sceneRef);
+    } if constexpr (ExecutionStage == metrix::value_cast(SystemUpdateStageList::LATE_UPDATE)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
         isSubmissionResetRequired_ = false;
@@ -172,7 +181,7 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         for (auto&& [entity, mesh] : meshView) {
             for (auto&& [geometryRef, materialRef] : mesh.subMeshes()) {
-                auto geometryKey = static_cast<uint64_t>(geometryRef.id());
+                auto geometryId = static_cast<uint64_t>(geometryRef.id());
                 auto& geometry = geometryRef.template as<Geometry>();
                 auto isIndexed = geometry.isIndexed();
 
@@ -188,88 +197,14 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
                     if (batchIt != nonIndexedDrawBatchBufferStagings_.end()) { // new batch
                         isSubmissionResetRequired_ = true;
+
+                        // nonIndexedDrawBatchBufferStagings_.
                     }
+                } else {
+
                 }
             }
         }
-        // TODO:: fill nonIndexedDrawBatchBufferStagings_, indexedDrawBatchBufferStagings_
-        // count draw batch count:
-
-        /*auto& device = deviceRef_.as<gfx::Device>();
-        auto& submissionManager = device.queueSubmissionManager();
-
-        auto submissionRef = submissionManager.getSubmission(
-          multithreading::Purpose::Render, gfx::CommandPoolFlagBits{}, gfx::default_render_submission_priority_v);
-
-        auto& submission = submissionRef.as<gfx::QueueSubmission>();*/
-
-        /*auto frameNumber = executionContext.frameNumber;
-        auto frameIndex = static_cast<uint8_t>(frameNumber % frameRingSize_);
-
-        auto& sceneRef = executionContext.sceneRef;
-
-        // TODO:: set per pass data
-
-        auto sceneKey = static_cast<uint64_t>(sceneRef.id());
-
-        auto& ecs = root.getSceneEntities(sceneRef);
-
-        auto view = ecs.template getView<components::Transform, components::Mesh>();
-
-        for (auto&& [entity, transform, mesh] : view) {
-            for (auto&& [geometryRef, materialRef] : mesh.subMeshes()) {
-                auto geometryKey = static_cast<uint64_t>(geometryRef.id());
-                auto& geometry = geometryRef.template as<Geometry>();
-                auto isIndexed = geometry.isIndexed();
-
-                auto& material = materialRef.template as<Material>();
-
-                {
-                    auto& technique = material.getPassTechnique(static_cast<uint64_t>(depthPrePassRef_.id()));
-                    auto pipelineKey = static_cast<uint64_t>(technique.pipelineRef.id());
-
-                    // TODO:: handle per instance and per batch data
-                    if (isIndexed) {
-                        auto stagingIt = nonIndexedDrawBatchBufferStagings_.find(sceneKey, pipelineKey, frameIndex);
-
-                        if (stagingIt == nonIndexedDrawBatchBufferStagings_.end()) {
-                            auto [it, success] = nonIndexedDrawBatchBufferStagings_.add(
-                              gfx::DrawIndirectCommands{ deviceRef_, initial_draw_command_count_v },
-                              sceneKey,
-                              pipelineKey,
-                              frameIndex);
-
-                            if (!success) { // skip geometry draw if no memory for batch
-                                continue;   // TODO:: mayebe warn it somehow
-                            }
-
-                            stagingIt = it;
-                        }
-
-                        auto& [_, drawIndirectCommands] = *stagingIt;
-                        auto stagingBufferRef = drawIndirectCommands.staging();
-                        auto stagingKey = static_cast<uint64_t>(stagingBufferRef.id());
-                        auto commandIndexIt = geometryIdToCommandIndex_.find(geometryKey, stagingKey);
-
-                        if (commandIndexIt == geometryIdToCommandIndex_.end()) { // if new command
-                            auto commandIndexNew = drawIndirectCommands.commandCount();
-                            auto [it, success] =
-                              geometryIdToCommandIndex_.add(commandIndexNew, geometryKey, stagingKey);
-                            if (!success) { // skip geometry draw if no memory for batch
-                                continue;
-                            }
-                            drawIndirectCommands.addCommand(geometry.vertexCount(), 0, 1, 0);
-                        } else {
-                            auto const& [k, commandIndex] = *commandIndexIt;
-                            drawIndirectCommands.instanceCount(commandIndex)++;
-                        }
-                    } else {
-                    }
-                }
-
-                // TODO::
-            }
-        }*/
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
 
@@ -283,18 +218,19 @@ auto MeshRenderSystem::run(Root<Config>& root,
         (void)executionContext;
 
         return completeTransfer();
+    } else {
+        (void)root;
+        (void)executionContext;
+        (void)prevStageFutures;
+        (void)prevSystemFutures;
+
+        auto promise = std::promise<void>();
+        auto future = promise.get_future();
+
+        promise.set_value();
+
+        return future;
     }
-
-    (void)root;
-    (void)executionContext;
-    (void)prevStageFutures;
-
-    auto promise = std::promise<void>();
-    auto future = promise.get_future();
-
-    promise.set_value();
-
-    return future;
 }
 }
 
