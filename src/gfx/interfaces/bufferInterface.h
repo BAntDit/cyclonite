@@ -19,6 +19,8 @@ concept BufferConcept = requires(T t) {
     { t.unmap() } -> std::same_as<void>;
 
     { t.deviceAddress() } -> std::same_as<uint64_t>;
+
+    { t.size() } -> std::same_as<size_t>;
 };
 
 template<BufferConcept PlatformImplementation>
@@ -31,6 +33,7 @@ public:
     using PlatformImplementation::map;
     using PlatformImplementation::PlatformImplementation;
     using PlatformImplementation::resourceBase;
+    using PlatformImplementation::size;
     using PlatformImplementation::unmap;
     using PlatformImplementation::usage;
 };

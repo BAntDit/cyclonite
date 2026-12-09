@@ -122,5 +122,17 @@ void Buffer::unmap()
         }
     }
 }
+
+auto Buffer::size() const -> size_t 
+{
+    assert(deviceRef_.valid());
+    auto& device = deviceRef_.as<type_traits::platform_implementation_t<gfx::Device>>();
+    auto allocator = device.allocator();
+
+    auto allocationInfo = VmaAllocationInfo{};
+    vmaGetAllocationInfo(allocator, allocation_, &allocationInfo);
+
+    return static_cast<size_t>(allocationInfo.size);
+}
 }
 #endif

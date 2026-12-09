@@ -35,6 +35,8 @@ public:
 
     [[nodiscard]] auto owningQueueFamilyIndex() -> uint32_t& { return owningQueueFamilyIndex_; }
 
+    [[nodiscard]] auto size() const -> size_t;
+
     auto map() -> void*;
 
     void unmap();
