@@ -202,7 +202,7 @@ auto MeshRenderSystem::run(Root<Config>& root,
             } // all submeshes
         } // all meshes cycle
 
-        validateBatches(sceneId, frameIndex);
+        isSubmissionResetRequired_ |= validateBatches(sceneId, frameIndex);
 
         // TODO:: prepare batch data
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {

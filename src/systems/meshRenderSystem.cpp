@@ -52,6 +52,8 @@ struct TransferPrerecordJob
               gfx::AccessFlagBits{},
               passConstantsBufferRef);
 
+            // TODO:: copy commands
+
             commandListRecorder.end();
             commandListRecorder.finish();
 
