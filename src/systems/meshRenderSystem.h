@@ -16,6 +16,7 @@
 #include "material.h"
 #include "root.h"
 #include "shaders/meshPassConstants.hlsli"
+#include "shaders/meshPassPerDrawData.hlsli"
 #include "systemBase.h"
 
 namespace cyclonite::systems {
@@ -97,8 +98,28 @@ private:
     core::ResourceSharedRef commonBindingSchemaRef_;
 
     // key:: pipeline id
-    // resets in the end of the frame (for cusrrent scene)
+    // resets in the end of the frame (for current scene)
     core::StaticHashTable<core::ResourceSharedRef, max_pipeline_count_per_frame_v, uint64_t> pipelines_;
+
+    // key:
+    // scene id
+    // frame index
+
+    // value:
+    // write index
+    // instanced data staging
+    // instanced data buffer
+    core::StaticHashTable<std::tuple<size_t, core::ResourceSharedRef, core::ResourceSharedRef>,
+                          max_draw_batch_count_v,
+                          uint64_t,
+                          uint64_t>
+      perBatchData_;
+
+    core::StaticHashTable<std::tuple<size_t, core::ResourceSharedRef, core::ResourceSharedRef>,
+                          max_draw_batch_count_v,
+                          uint64_t,
+                          uint64_t>
+      perDrawData_;
 
     // key::
     // pass id
@@ -151,11 +172,8 @@ private:
     core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
       indexedDrawBatchBuffers_;
 
-    // key:
-    // 1. geometryId
-    // 2. stagingId
-    core::StaticHashTable<uint32_t, max_draw_command_per_buffer_v, uint64_t, uint64_t> geometryIdToCommandIndex_;
-
+    uint32_t currentFrameInstanceCount_;
+    uint32_t currentFrameCommandCount_;
     bool isSubmissionResetRequired_;
 };
 
@@ -204,7 +222,11 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         isSubmissionResetRequired_ |= validateBatches(sceneId, frameIndex);
 
-        // TODO:: prepare batch data
+        // allocate per draw buffers
+
+        // TODO:: prepare per draw data
+
+        // TODO:: prepare batch data (instances)
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
         (void)root;

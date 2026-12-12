@@ -26,7 +26,7 @@ struct TransferPrerecordJob
                 continue;
             }
 
-            auto* stagingIt = stagings.find(sceneId, pass, pipeline, frame);
+            auto stagingIt = stagings.find(sceneId, pass, pipeline, frame);
             assert(stagingIt != stagings.end());
 
             auto& [_, v] = *stagingIt;
@@ -390,9 +390,6 @@ auto MeshRenderSystem::resetPrevFrameDrawCommands(core::ResourceSharedRef const&
         auto frameIndex = submissionManager.currentSubmissionIndex();
         auto sceneId = static_cast<uint64_t>(sceneRef.id());
 
-        auto prePassId = static_cast<uint64_t>(depthPrePassRef_.id());
-        auto gBufferPassId = static_cast<uint64_t>(gBufferPassRef_.id());
-
         for (auto& [k, v] : nonIndexedDrawBatchBufferStagings_) {
             auto [s, _0, _1, fi] = k;
             if (s == sceneId && fi == frameIndex) {
@@ -406,6 +403,9 @@ auto MeshRenderSystem::resetPrevFrameDrawCommands(core::ResourceSharedRef const&
                 v.reset();
             }
         }
+
+        currentFrameInstanceCount_ = 0;
+        currentFrameCommandCount_ = 0;
     });
 }
 
@@ -443,8 +443,10 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
         if (auto commandIndex = commands.commandIndex(geometryId, 0, geometry.vertexCount());
             commandIndex != std::numeric_limits<size_t>::max()) {
             commands.instanceCount(commandIndex) += 1;
-        } else { // new command
+        } else {
+            // new command
             commands.addCommand(geometryId, geometry.vertexCount(), 0, 1, 0);
+            currentFrameCommandCount_++;
         }
     } else {
         auto batchIt = indexedDrawBatchBufferStagings_.find(sceneId, passId, prePassPipelineId, frameIndex);
@@ -466,9 +468,11 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
             commands.instanceCount(commandIndex) += 1;
         } else { // new command
             commands.addCommand(geometryId, geometry.indexCount(), geometry.firstIndex(), 0, 1, 0);
+            currentFrameCommandCount_++;
         }
     }
 
+    currentFrameInstanceCount_++;
     return submissionResetRequired;
 }
 
@@ -544,6 +548,70 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
 
     submissionResetRequired |= validationFunc(nonIndexedDrawBatchBufferStagings_, nonIndexedDrawBatchBuffers_);
     submissionResetRequired |= validationFunc(indexedDrawBatchBufferStagings_, indexedDrawBatchBuffers_);
+
+    auto& device = deviceRef_.as<gfx::Device>();
+    {
+        auto perDrawDataIt = perDrawData_.find(sceneId, frameIndex);
+        if (perDrawDataIt == perDrawData_.end()) {
+            auto [newIt, success] = perDrawData_.add(
+              std::make_tuple(size_t{ 0 }, core::ResourceSharedRef{}, core::ResourceSharedRef{}), sceneId, frameIndex);
+            assert(success);
+            perDrawDataIt = newIt;
+        }
+
+        auto& [_, perDrawData] = *perDrawDataIt;
+        auto& [perDrawDataWriteOffset, perDrawStagingRef, perDrawBufferRef] = perDrawData;
+        auto& perDrawStaging = perDrawStagingRef.as<gfx::Buffer>();
+
+        if (!perDrawStagingRef.valid() ||
+            perDrawStaging.size() < currentFrameCommandCount_ * sizeof(shaders::MeshPassPerDrawData)) {
+            perDrawStagingRef = device.createBuffer(
+              gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE,
+                                                gfx::GpuMemoryAllocationFlags::PERSISTENT_MAPPED_MEMORY },
+              gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::TRANSFER_SRC },
+              currentFrameCommandCount_ * sizeof(shaders::MeshPassPerDrawData));
+
+            perDrawBufferRef =
+              device.createBuffer(gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY },
+                                  gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::STORAGE_BUFFER,
+                                                            gfx::BufferUsageFlags::TRANSFER_DST,
+                                                            gfx::BufferUsageFlags::SHADER_DEVICE_ADDRESS },
+                                  currentFrameCommandCount_ * sizeof(shaders::MeshPassPerDrawData));
+        }
+        perDrawDataWriteOffset = 0;
+    }
+
+    {
+        auto perBatchIt = perBatchData_.find(sceneId, frameIndex);
+        if (perBatchIt == perBatchData_.end()) {
+            auto [newIt, success] = perBatchData_.add(
+              std::make_tuple(size_t{ 0 }, core::ResourceSharedRef{}, core::ResourceSharedRef{}), sceneId, frameIndex);
+            assert(success);
+            perBatchIt = newIt;
+        }
+
+        auto& [_, perBatchData] = *perBatchIt;
+        auto& [perBatchDataWriteOffset, perBatchStagingRef, perBatchBufferRef] = perBatchData;
+        auto& perBatchStaging = perBatchStagingRef.as<gfx::Buffer>();
+
+        if (!perBatchStagingRef.valid() ||
+            perBatchStaging.size() < currentFrameInstanceCount_ * sizeof(shaders::InstancedBatchData)) {
+            perBatchStagingRef = device.createBuffer(
+              gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE,
+                                                gfx::GpuMemoryAllocationFlags::PERSISTENT_MAPPED_MEMORY },
+              gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::TRANSFER_SRC },
+              currentFrameInstanceCount_ * sizeof(shaders::InstancedBatchData));
+
+            perBatchBufferRef =
+              device.createBuffer(gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY },
+                                  gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::STORAGE_BUFFER,
+                                                            gfx::BufferUsageFlags::TRANSFER_DST,
+                                                            gfx::BufferUsageFlags::SHADER_DEVICE_ADDRESS },
+                                  currentFrameInstanceCount_ * sizeof(shaders::InstancedBatchData));
+        }
+
+        perBatchDataWriteOffset = 0;
+    }
 
     return submissionResetRequired;
 }
