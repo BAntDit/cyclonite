@@ -123,7 +123,7 @@ void Buffer::unmap()
     }
 }
 
-auto Buffer::size() const -> size_t 
+auto Buffer::size() const -> size_t
 {
     assert(deviceRef_.valid());
     auto& device = deviceRef_.as<type_traits::platform_implementation_t<gfx::Device>>();
