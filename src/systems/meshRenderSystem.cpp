@@ -423,15 +423,15 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
 
     auto& material = materialRef.template as<Material>();
     auto& technique = material.getPassTechnique(passId);
-    auto prePassPipelineId = static_cast<uint64_t>(technique.pipelineRef.id());
+    auto pipelineId = static_cast<uint64_t>(technique.pipelineRef.id());
 
     if (!isIndexed) {
-        auto batchIt = nonIndexedDrawBatchBufferStagings_.find(sceneId, passId, prePassPipelineId, frameIndex);
+        auto batchIt = nonIndexedDrawBatchBufferStagings_.find(sceneId, passId, pipelineId, frameIndex);
 
         if (batchIt == nonIndexedDrawBatchBufferStagings_.end()) { // new batch
             submissionResetRequired = true;
             auto [newIt, success] = nonIndexedDrawBatchBufferStagings_.add(
-              gfx::DrawIndirectCommands{ deviceRef_, 1 }, sceneId, passId, prePassPipelineId, frameIndex);
+              gfx::DrawIndirectCommands{ deviceRef_, 1 }, sceneId, passId, pipelineId, frameIndex);
             if (success) {
                 assert(false);
                 return submissionResetRequired;
@@ -449,12 +449,12 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
             currentFrameCommandCount_++;
         }
     } else {
-        auto batchIt = indexedDrawBatchBufferStagings_.find(sceneId, passId, prePassPipelineId, frameIndex);
+        auto batchIt = indexedDrawBatchBufferStagings_.find(sceneId, passId, pipelineId, frameIndex);
 
         if (batchIt == indexedDrawBatchBufferStagings_.end()) {
             submissionResetRequired = true;
             auto [newIt, success] = indexedDrawBatchBufferStagings_.add(
-              gfx::DrawIndexedIndirectCommands{ deviceRef_, 1 }, sceneId, passId, prePassPipelineId, frameIndex);
+              gfx::DrawIndexedIndirectCommands{ deviceRef_, 1 }, sceneId, passId, pipelineId, frameIndex);
             if (success) {
                 assert(false);
                 return submissionResetRequired;

@@ -65,9 +65,6 @@ public:
                                                core::ResourceSharedRef const& pipelineRef) const
       -> core::ResourceSharedRef const&;
 
-    [[nodiscard]] auto getPerDrawDescriptorSet(core::ResourceSharedRef const& sceneRef,
-                                               core::ResourceSharedRef const& pipelineRef) -> core::ResourceSharedRef;
-
 private:
     auto handleSubMesh(core::ResourceSharedRef const& geometryRef,
                        core::ResourceSharedRef const& materialRef,
@@ -154,6 +151,10 @@ private:
                           uint64_t>
       perDrawDescriptorSets_;
 
+    // key:: descriptor set id
+    // value:: per draw offset
+    core::StaticHashTable<size_t, max_per_draw_descriptor_set_count_v, uint64_t> perDrawDataOffsets_;
+
     // keys:
     // 1. scene id
     // 2. pass id
@@ -194,6 +195,9 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         isSubmissionResetRequired_ = false;
 
+        auto prePassId = static_cast<uint64_t>(depthPrePassRef_.id());
+        auto gBufferPassId = static_cast<uint64_t>(gBufferPassRef_.id());
+
         auto& device = deviceRef_.as<gfx::Device>();
         auto& submissionManager = device.queueSubmissionManager();
 
@@ -211,10 +215,8 @@ auto MeshRenderSystem::run(Root<Config>& root,
                 auto& geometry = geometryRef.template as<Geometry>();
                 auto isIndexed = geometry.isIndexed();
 
-                auto prePassId = static_cast<uint64_t>(depthPrePassRef_.id());
                 isSubmissionResetRequired_ |= handleSubMesh(geometryRef, materialRef, prePassId, sceneId, frameIndex);
 
-                auto gBufferPassId = static_cast<uint64_t>(gBufferPassRef_.id());
                 isSubmissionResetRequired_ |=
                   handleSubMesh(geometryRef, materialRef, gBufferPassId, sceneId, frameIndex);
             } // all submeshes
@@ -222,11 +224,40 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         isSubmissionResetRequired_ |= validateBatches(sceneId, frameIndex);
 
-        // allocate per draw buffers
+        perDrawDataOffsets_.clear();
+        auto instancesView = ecs.template getView<components::Mesh, components::Transform>();
+        for (auto&& [entity, mesh, transform] : instancesView) {
+            for (auto&& [geometryRef, materialRef] : mesh.subMeshes()) {
+                auto geometryId = static_cast<uint64_t>(geometryRef.id());
+                auto& geometry = geometryRef.template as<Geometry>();
+                auto isIndexed = geometry.isIndexed();
 
-        // TODO:: prepare per draw data
+                auto& material = materialRef.template as<Material>();
+                auto& technique = material.getPassTechnique(prePassId);
+                auto pipelineId = static_cast<uint64_t>(technique.pipelineRef.id());
+                auto& pipeline = technique.pipelineRef.template as<gfx::Pipeline>();
 
-        // TODO:: prepare batch data (instances)
+                // TODO:: add isIndexed to key
+                auto prePassDescriptorSetIt = perDrawDescriptorSets_.find(prePassId, sceneId, pipelineId, frameIndex);
+
+                if (prePassDescriptorSetIt == perDrawDescriptorSets_.end()) {
+                    auto& bindingSchema = pipeline.bindingSchema();
+                    auto descriptorSetRef = device.allocateDescriptorSetBySchema(
+                      bindingSchema, metrix::value_cast(gfx::DescriptorSpace::PER_DRAW_STATIC), false);
+
+                    auto [newIt, success] =
+                      perDrawDescriptorSets_.add(descriptorSetRef, prePassId, sceneId, pipelineId, frameIndex);
+                    assert(success);
+
+                    prePassDescriptorSetIt = newIt;
+                }
+
+                // TODO::
+            }
+            // TODO:: prepare per draw data
+            // TODO:: and descriptor set (bound everything to descriptor existence)
+            // TODO:: prepare batch data (instances)
+        }
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
         (void)root;
