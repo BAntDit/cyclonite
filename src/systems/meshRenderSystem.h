@@ -148,7 +148,7 @@ private:
     core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
       nonIndexedDrawBatchBuffers_;
 
-    core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint8_t>
+    core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
       indexedDrawBatchBuffers_;
 
     // key:
@@ -207,11 +207,9 @@ auto MeshRenderSystem::run(Root<Config>& root,
         // TODO:: prepare batch data
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
-
         (void)root;
-        (void)executionContext;
 
-        return scheduleTransfer();
+        return scheduleTransfer(executionContext.sceneRef);
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_END)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
         (void)root;

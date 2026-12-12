@@ -10,10 +10,54 @@ struct TransferPrerecordJob
     MeshRenderSystem* system;
     core::ResourceSharedRef sceneRef;
 
+    template<typename Staging, typename Buffers>
+    void copyCommands(uint64_t frameIndex,
+                      gfx::CommandListRecorder& commandListRecorder,
+                      Staging&& stagings,
+                      Buffers&& buffers)
+    {
+        auto sceneId = static_cast<uint64_t>(sceneRef.id());
+        auto bufferIt = buffers.begin();
+        while (bufferIt != buffers.end()) {
+            auto& [k, bufferRef] = *bufferIt;
+            auto [scene, pass, pipeline, frame] = k;
+
+            if (scene != sceneId || frame != frameIndex) {
+                continue;
+            }
+
+            auto* stagingIt = stagings.find(sceneId, pass, pipeline, frame);
+            assert(stagingIt != stagings.end());
+
+            auto& [_, v] = *stagingIt;
+
+            // acquiring barrier
+            commandListRecorder.acquireResourceForTransfer(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TRANSFER_BIT },
+              gfx::AccessFlagBits{},
+              gfx::AccessFlagBits{ gfx::AccessFlags::TRANSFER_WRITE_BIT },
+              bufferRef);
+
+            auto& buffer = bufferRef.template as<gfx::Buffer>();
+
+            commandListRecorder.copyBuffers(v.staging(), bufferRef, 0, 0, buffer.size());
+
+            // release barrier
+            commandListRecorder.releaseResourceToGraphics(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TRANSFER_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::TRANSFER_WRITE_BIT },
+              gfx::AccessFlagBits{},
+              bufferRef);
+        }
+    }
+
     void operator()()
     {
         auto& device = system->getDevice().as<gfx::Device>();
         auto& submissionManager = device.queueSubmissionManager();
+        auto frameIndex = submissionManager.currentSubmissionIndex();
 
         auto submissionRef = submissionManager.getSubmission(
           multithreading::Purpose::Transfer, gfx::CommandPoolFlagBits{}, gfx::default_transfer_submission_priority_v);
@@ -21,7 +65,7 @@ struct TransferPrerecordJob
         auto& submission = submissionRef.as<gfx::QueueSubmission>();
 
         auto passConstantsBufferRef = system->getPassConstantBuffer(sceneRef);
-        auto [passStagingRef, _] = system->getPassConstantStaging();
+        auto [passStagingRef, _] = system->getPassConstantStaging(sceneRef);
 
         if (!submission.isExecutable()) {
             auto transferSubmissionRecorder = gfx::QueueSubmissionRecorder{ submissionRef };
@@ -52,7 +96,12 @@ struct TransferPrerecordJob
               gfx::AccessFlagBits{},
               passConstantsBufferRef);
 
-            // TODO:: copy commands
+            copyCommands(frameIndex,
+                         commandListRecorder,
+                         system->nonIndexedDrawBatchStagings(),
+                         system->nonIndexedDrawBatchBuffers());
+            copyCommands(
+              frameIndex, commandListRecorder, system->indexedDrawBatchStagings(), system->indexedDrawBatchBuffers());
 
             commandListRecorder.end();
             commandListRecorder.finish();
@@ -123,7 +172,7 @@ struct DepthPrePassPrerecordJob
                 while (nonIndexedBatchStagingIt != nonIndexedDrawBatchStagings.end() &&
                        nonIndexedBatchBufferIt != nonIndexedDrawBatchBuffers.end()) {
                     auto& [stagingKey, commands] = *nonIndexedBatchStagingIt;
-                    auto [sceneId, pipelineId, frameIndex] = stagingKey;
+                    auto [sceneId, passId, pipelineId, frameIndex] = stagingKey;
 
                     assert(system->pipelines().find(pipelineId) != system->pipelines().end());
                     auto pipelineRef = *(system->pipelines().at(pipelineId));
@@ -427,40 +476,74 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
 {
     bool submissionResetRequired = false;
 
-    auto stagingIt = nonIndexedDrawBatchBufferStagings_.begin();
-    while (stagingIt != nonIndexedDrawBatchBufferStagings_.end()) {
-        auto& [k, v] = *stagingIt;
-        auto [scene, pass, pipeline, frame] = k;
+    auto validationFunc = [this, sceneId, frameIndex](auto&& stagings, auto&& buffers) -> bool {
+        bool resetRequired = false;
 
-        if (scene != sceneId || frame != frameIndex) {
-            stagingIt++;
-            continue;
-        }
+        auto stagingIt = stagings.begin();
+        while (stagingIt != stagings.end()) {
+            auto& [k, v] = *stagingIt;
+            auto [scene, pass, pipeline, frame] = k;
 
-        if (v.commandCount() != 0) {
-            v.validateStaging();
-
-            auto bufferIt = nonIndexedDrawBatchBuffers_.find(sceneId, pass, pipeline, frameIndex);
-            if (bufferIt == nonIndexedDrawBatchBuffers_.end()) {
-                submissionResetRequired = true;
-
-                // TODO:: create
-            } else {
-                // TODO:: test size
+            if (scene != sceneId || frame != frameIndex) {
+                stagingIt++;
+                continue;
             }
 
-            stagingIt++;
-            continue;
+            if (v.commandCount() != 0) {
+                v.validateStaging();
+
+                auto& device = deviceRef_.as<gfx::Device>();
+                auto& staging = v.staging().template as<gfx::Buffer>();
+                auto stagingSize = staging.size();
+
+                auto bufferIt = buffers.find(sceneId, pass, pipeline, frameIndex);
+                if (bufferIt == buffers.end()) {
+                    resetRequired = true;
+
+                    auto bufferNewRef = core::ResourceSharedRef{ device.createBuffer(
+                      gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY },
+                      gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::INDIRECT_BUFFER,
+                                                gfx::BufferUsageFlags::TRANSFER_DST },
+                      stagingSize) };
+
+                    auto [newIt, success] = buffers.add(bufferNewRef, sceneId, pass, pipeline, frameIndex);
+                    assert(success);
+                } else {
+                    auto& [_, commandsRef] = *bufferIt;
+                    auto& commands = commandsRef.template as<gfx::Buffer>();
+
+                    if (commands.size() < stagingSize) {
+                        resetRequired = true;
+
+                        buffers.remove(bufferIt);
+
+                        auto bufferNewRef = core::ResourceSharedRef{ device.createBuffer(
+                          gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY },
+                          gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::INDIRECT_BUFFER,
+                                                    gfx::BufferUsageFlags::TRANSFER_DST },
+                          stagingSize) };
+
+                        auto [newIt, success] = buffers.add(bufferNewRef, sceneId, pass, pipeline, frameIndex);
+                        assert(success);
+                    }
+                }
+
+                stagingIt++;
+                continue;
+            }
+
+            assert(buffers.at(sceneId, pass, pipeline, frameIndex) != nullptr);
+            buffers.remove(sceneId, pass, pipeline, frameIndex);
+            stagingIt = stagings.remove(stagingIt);
+
+            resetRequired = true;
         }
 
-        assert(nonIndexedDrawBatchBuffers_.at(sceneId, pass, pipeline, frameIndex) != nullptr);
-        nonIndexedDrawBatchBuffers_.remove(sceneId, pass, pipeline, frameIndex);
-        stagingIt = nonIndexedDrawBatchBufferStagings_.remove(stagingIt);
+        return resetRequired;
+    };
 
-        submissionResetRequired = true;
-    }
-
-    // TODO:: the same for indexed
+    submissionResetRequired |= validationFunc(nonIndexedDrawBatchBufferStagings_, nonIndexedDrawBatchBuffers_);
+    submissionResetRequired |= validationFunc(indexedDrawBatchBufferStagings_, indexedDrawBatchBuffers_);
 
     return submissionResetRequired;
 }
