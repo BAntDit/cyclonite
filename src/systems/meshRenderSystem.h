@@ -62,8 +62,8 @@ public:
 
     [[nodiscard]] auto getPerDrawDescriptorSet(core::ResourceSharedRef const& sceneRef,
                                                core::ResourceSharedRef const& passRef,
-                                               core::ResourceSharedRef const& pipelineRef) const
-      -> core::ResourceSharedRef const&;
+                                               core::ResourceSharedRef const& pipelineRef,
+                                               bool isIndexed) const -> core::ResourceSharedRef const&;
 
 private:
     auto handleSubMesh(core::ResourceSharedRef const& geometryRef,
@@ -143,17 +143,20 @@ private:
     // scene id,
     // pipeline id
     // frame index
+    // is indexed
     core::StaticHashTable<core::ResourceSharedRef,
                           max_per_draw_descriptor_set_count_v,
                           uint64_t,
                           uint64_t,
                           uint64_t,
-                          uint64_t>
+                          uint64_t,
+                          bool>
       perDrawDescriptorSets_;
 
     // key:: descriptor set id
     // value:: per draw offset
-    core::StaticHashTable<size_t, max_per_draw_descriptor_set_count_v, uint64_t> perDrawDataOffsets_;
+    core::StaticHashTable<core::BufferView<shaders::MeshPassPerDrawData>, max_per_draw_descriptor_set_count_v, uint64_t>
+      perDrawDataOffsets_;
 
     // keys:
     // 1. scene id
@@ -224,32 +227,79 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         isSubmissionResetRequired_ |= validateBatches(sceneId, frameIndex);
 
+
         perDrawDataOffsets_.clear();
         auto instancesView = ecs.template getView<components::Mesh, components::Transform>();
         for (auto&& [entity, mesh, transform] : instancesView) {
             for (auto&& [geometryRef, materialRef] : mesh.subMeshes()) {
+                // instance:
                 auto geometryId = static_cast<uint64_t>(geometryRef.id());
                 auto& geometry = geometryRef.template as<Geometry>();
                 auto isIndexed = geometry.isIndexed();
 
                 auto& material = materialRef.template as<Material>();
-                auto& technique = material.getPassTechnique(prePassId);
-                auto pipelineId = static_cast<uint64_t>(technique.pipelineRef.id());
-                auto& pipeline = technique.pipelineRef.template as<gfx::Pipeline>();
+                auto& prePassTechnique = material.getPassTechnique(prePassId);
+                auto& gBufferTechnique = material.getPassTechnique(gBufferPassId);
 
-                // TODO:: add isIndexed to key
-                auto prePassDescriptorSetIt = perDrawDescriptorSets_.find(prePassId, sceneId, pipelineId, frameIndex);
+                auto prePassPipelineId = static_cast<uint64_t>(prePassTechnique.pipelineRef.id());
+                auto& prePassPipeline = prePassTechnique.pipelineRef.template as<gfx::Pipeline>();
+
+                auto gBufferPipelineId = static_cast<uint64_t>(gBufferTechnique.pipelineRef.id());
+                auto& gBufferPipeline = gBufferTechnique.pipelineRef.template as<gfx::Pipeline>();
+                
+                // command set (draw):
+                // get command count and command index: 
+                auto commandCount = uint32_t{ 0 };
+                if (isIndexed) {
+                    auto drawCommandsSetIt = indexedDrawBatchBufferStagings_.find(sceneId, prePassId, prePassPipelineId, frameIndex);
+                    assert(drawCommandsSetIt != indexedDrawBatchBufferStagings_.end());
+
+                    auto& [drawCommandsSetKey, drawCommandsSet] = *drawCommandsSetIt;
+                    commandCount = drawCommandsSet.commandCount();
+                    // TODO:: get command index
+                } else {
+                    // TODO::
+                }
+
+                // descriptor set for command set (draw):
+                auto prePassDescriptorSetIt =
+                  perDrawDescriptorSets_.find(prePassId, sceneId, prePassPipelineId, frameIndex, isIndexed);
+
+                auto gBufferDescriptorSetIt =
+                  perDrawDescriptorSets_.find(gBufferPassId, sceneId, gBufferPipelineId, frameIndex, isIndexed);
 
                 if (prePassDescriptorSetIt == perDrawDescriptorSets_.end()) {
-                    auto& bindingSchema = pipeline.bindingSchema();
+                    auto& bindingSchema = prePassPipeline.bindingSchema();
                     auto descriptorSetRef = device.allocateDescriptorSetBySchema(
                       bindingSchema, metrix::value_cast(gfx::DescriptorSpace::PER_DRAW_STATIC), false);
 
-                    auto [newIt, success] =
-                      perDrawDescriptorSets_.add(descriptorSetRef, prePassId, sceneId, pipelineId, frameIndex);
+                    auto [newIt, success] = perDrawDescriptorSets_.add(
+                      descriptorSetRef, prePassId, sceneId, prePassPipelineId, frameIndex, isIndexed);
                     assert(success);
 
                     prePassDescriptorSetIt = newIt;
+                }
+
+                if (gBufferDescriptorSetIt == perDrawDescriptorSets_.end()) {
+                    // TODO::
+                }
+
+                // command set (draw) constants:
+                // for now:
+                // per-pass and g-buffer can use the same per draw / per instance data, 
+                // so, use the same buffers for both depends on per-pass descriptor set id
+                auto& [dsKey, perDrawDsRef] = *prePassDescriptorSetIt;
+                auto drawConstantsOffsetIt = perDrawDataOffsets_.find(static_cast<uint64_t>(perDrawDsRef.id()));
+                if (drawConstantsOffsetIt == perDrawDataOffsets_.end()) {
+                    // per draw constants allocation (for all commands of this draw)
+                    auto perDrawConstantsIt = perDrawData_.find(sceneId, frameIndex);
+                    
+                    // had to be created in the validateBatches()
+                    assert(perDrawConstantsIt != perDrawData_.end());
+                    auto& [perDarwConstantsKey, perDrawConstants] = *perDrawConstantsIt;
+                    auto& [nextDrawOffset, drawDataStagingRef, drawDataBufferRef] = perDrawConstants;
+
+                    // allocation (use command count here)
                 }
 
                 // TODO::

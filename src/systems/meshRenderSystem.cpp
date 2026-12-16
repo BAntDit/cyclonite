@@ -190,7 +190,7 @@ struct DepthPrePassPrerecordJob
                     // TODO:: buffer bariers
 
                     auto const& perDrawDescriptorSet =
-                      std::as_const(*system).getPerDrawDescriptorSet(sceneRef, system->depthPrePass(), pipelineRef);
+                      std::as_const(*system).getPerDrawDescriptorSet(sceneRef, system->depthPrePass(), pipelineRef, false);
 
                     commandListRecorder.bindDescriptorSet(
                       gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
@@ -361,8 +361,8 @@ auto MeshRenderSystem::getPassDescriptorSet(core::ResourceSharedRef const& scene
 
 auto MeshRenderSystem::getPerDrawDescriptorSet(core::ResourceSharedRef const& sceneRef,
                                                core::ResourceSharedRef const& passRef,
-                                               core::ResourceSharedRef const& pipelineRef) const
-  -> core::ResourceSharedRef const&
+                                               core::ResourceSharedRef const& pipelineRef,
+                                               bool isIndexed) const -> core::ResourceSharedRef const&
 {
     auto& device = deviceRef_.as<gfx::Device>();
     auto& submissionManager = device.queueSubmissionManager();
@@ -372,7 +372,7 @@ auto MeshRenderSystem::getPerDrawDescriptorSet(core::ResourceSharedRef const& sc
     auto passId = static_cast<uint64_t>(passRef.id());
     auto pipelineId = static_cast<uint64_t>(pipelineRef.id());
 
-    auto it = perDrawDescriptorSets_.find(passId, sceneId, pipelineId, frameIndex);
+    auto it = perDrawDescriptorSets_.find(passId, sceneId, pipelineId, frameIndex, isIndexed);
     assert(it != perDrawDescriptorSets_.end());
 
     auto const& [k, v] = *it;
