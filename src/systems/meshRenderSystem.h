@@ -358,6 +358,7 @@ auto MeshRenderSystem::run(Root<Config>& root,
                     // perBatchData.vertices = 0;
                     // TODO:: fill buffer instances and vertices
                     // TODO:: extract geometry buffer and allocate buffer for instances
+                    // TODO:: make possible extract buffer by FVF
 
                     memcpy(perBatchDataPtr, &perBatchData, sizeof(shaders::MeshPassPerBatchData));
                 }
