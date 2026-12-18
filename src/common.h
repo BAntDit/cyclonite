@@ -36,6 +36,12 @@ struct GeometryOptions
 {
     GeometryOptionFlagBits flags;
 };
+
+inline constexpr auto alignUp(size_t size, size_t alignment) -> size_t
+{
+    assert(alignment > 0 && (alignment & (alignment - 1)) == 0);
+    return (size + alignment - 1) & ~(alignment - 1);
+}
 }
 
 #endif // CYCLONITE_COMMON_H

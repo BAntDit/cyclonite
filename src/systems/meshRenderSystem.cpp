@@ -189,8 +189,8 @@ struct DepthPrePassPrerecordJob
 
                     // TODO:: buffer bariers
 
-                    auto const& perDrawDescriptorSet =
-                      std::as_const(*system).getPerDrawDescriptorSet(sceneRef, system->depthPrePass(), pipelineRef, false);
+                    auto const& perDrawDescriptorSet = std::as_const(*system).getPerDrawDescriptorSet(
+                      sceneRef, system->depthPrePass(), pipelineRef, false);
 
                     commandListRecorder.bindDescriptorSet(
                       gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
@@ -563,20 +563,22 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
         auto& [perDrawDataWriteOffset, perDrawStagingRef, perDrawBufferRef] = perDrawData;
         auto& perDrawStaging = perDrawStagingRef.as<gfx::Buffer>();
 
-        if (!perDrawStagingRef.valid() ||
-            perDrawStaging.size() < currentFrameCommandCount_ * sizeof(shaders::MeshPassPerDrawData)) {
+        auto perBatchDataSize =
+          alignUp(sizeof(shaders::MeshPassPerBatchData), device.limits().minStorageBufferOffsetAlignment);
+
+        if (!perDrawStagingRef.valid() || perDrawStaging.size() < currentFrameCommandCount_ * perBatchDataSize) {
             perDrawStagingRef = device.createBuffer(
               gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE,
                                                 gfx::GpuMemoryAllocationFlags::PERSISTENT_MAPPED_MEMORY },
               gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::TRANSFER_SRC },
-              currentFrameCommandCount_ * sizeof(shaders::MeshPassPerDrawData));
+              currentFrameCommandCount_ * perBatchDataSize);
 
             perDrawBufferRef =
               device.createBuffer(gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY },
                                   gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::STORAGE_BUFFER,
                                                             gfx::BufferUsageFlags::TRANSFER_DST,
                                                             gfx::BufferUsageFlags::SHADER_DEVICE_ADDRESS },
-                                  currentFrameCommandCount_ * sizeof(shaders::MeshPassPerDrawData));
+                                  currentFrameCommandCount_ * perBatchDataSize);
         }
         perDrawDataWriteOffset = 0;
     }
@@ -595,19 +597,19 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
         auto& perBatchStaging = perBatchStagingRef.as<gfx::Buffer>();
 
         if (!perBatchStagingRef.valid() ||
-            perBatchStaging.size() < currentFrameInstanceCount_ * sizeof(shaders::InstancedBatchData)) {
+            perBatchStaging.size() < currentFrameInstanceCount_ * sizeof(shaders::Transform)) {
             perBatchStagingRef = device.createBuffer(
               gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE,
                                                 gfx::GpuMemoryAllocationFlags::PERSISTENT_MAPPED_MEMORY },
               gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::TRANSFER_SRC },
-              currentFrameInstanceCount_ * sizeof(shaders::InstancedBatchData));
+              currentFrameInstanceCount_ * sizeof(shaders::Transform));
 
             perBatchBufferRef =
               device.createBuffer(gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY },
                                   gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::STORAGE_BUFFER,
                                                             gfx::BufferUsageFlags::TRANSFER_DST,
                                                             gfx::BufferUsageFlags::SHADER_DEVICE_ADDRESS },
-                                  currentFrameInstanceCount_ * sizeof(shaders::InstancedBatchData));
+                                  currentFrameInstanceCount_ * sizeof(shaders::Transform));
         }
 
         perBatchDataWriteOffset = 0;

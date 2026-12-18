@@ -15,12 +15,9 @@ VSOutput main(
 )
 {
     VSOutput output;
-    
-    uint64_t batchAddress = commonGBufferDrawData.instancedBatchData + uint64_t(drawId) * sizeof(cyclonite::shaders::InstancedBatchData);
 
-    cyclonite::shaders::InstancedBatchData batchData = vk::RawBufferLoad<cyclonite::shaders::InstancedBatchData>(batchAddress);
-    
-    uint64_t transformAddress = batchData.transforms + uint64_t(instanceId) * sizeof(cyclonite::shaders::Transform);
+    uint64_t transformAddress =
+        commonGBufferDrawData[drawId].transforms + uint64_t(instanceId) * sizeof(cyclonite::shaders::Transform);
     
     cyclonite::shaders::Transform transform = vk::RawBufferLoad<cyclonite::shaders::Transform>(transformAddress);
     
@@ -37,7 +34,8 @@ VSOutput main(
     
     float3x3 matrixNormal = transpose(inverse3x3((float3x3) matrixWorldView));
     
-    uint64_t vertexAddress = batchData.vertices + uint64_t(vertexId) * sizeof(cyclonite::shaders::Vertex);
+    uint64_t vertexAddress =
+        commonGBufferDrawData[drawId].vertices + uint64_t(vertexId) * sizeof(cyclonite::shaders::Vertex);
     
     cyclonite::shaders::Vertex vertex = vk::RawBufferLoad<cyclonite::shaders::Vertex>(vertexAddress);
 

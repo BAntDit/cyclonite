@@ -21,15 +21,10 @@ struct Transform
     float4 zAxisTranslationZ;
 };
 
-struct InstancedBatchData
+struct MeshPassPerBatchData
 {
     uint64_t transforms;
     uint64_t vertices;
-};
-
-struct MeshPassPerBatchData
-{
-    uint64_t instancedBatchData;
 };
 }
 

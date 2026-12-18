@@ -33,6 +33,9 @@ struct DeviceLimits
     bool dedicatedComputeQueue;
     uint8_t maxColorAttachmentCount;
     size_t minUniformBufferOffsetAlignment;
+    size_t maxUniformBufferRange;
+    size_t minStorageBufferOffsetAlignment;
+    size_t maxStorageBufferRange;
 };
 
 enum class PipelineType : uint_fast8_t

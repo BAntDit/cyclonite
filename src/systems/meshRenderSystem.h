@@ -16,7 +16,7 @@
 #include "material.h"
 #include "root.h"
 #include "shaders/meshPassConstants.hlsli"
-#include "shaders/meshPassPerDrawData.hlsli"
+#include "shaders/meshPassPerBatchData.hlsli"
 #include "systemBase.h"
 
 namespace cyclonite::systems {
@@ -155,8 +155,12 @@ private:
 
     // key:: descriptor set id
     // value:: per draw offset
-    core::StaticHashTable<core::BufferView<shaders::MeshPassPerDrawData>, max_per_draw_descriptor_set_count_v, uint64_t>
-      perDrawDataOffsets_;
+    core::StaticHashTable<size_t, max_per_draw_descriptor_set_count_v, uint64_t> perDrawDataOffsets_;
+
+    // key: descriptor set id, commandIndex
+    // value: per batch offset (to instance transforms, to last instance)
+    core::StaticHashTable<std::pair<size_t, size_t>, max_per_draw_descriptor_set_count_v, uint64_t, size_t>
+      perBatchDataOffsets_;
 
     // keys:
     // 1. scene id
@@ -227,8 +231,8 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         isSubmissionResetRequired_ |= validateBatches(sceneId, frameIndex);
 
-
         perDrawDataOffsets_.clear();
+        perBatchDataOffsets_.clear();
         auto instancesView = ecs.template getView<components::Mesh, components::Transform>();
         for (auto&& [entity, mesh, transform] : instancesView) {
             for (auto&& [geometryRef, materialRef] : mesh.subMeshes()) {
@@ -246,13 +250,14 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
                 auto gBufferPipelineId = static_cast<uint64_t>(gBufferTechnique.pipelineRef.id());
                 auto& gBufferPipeline = gBufferTechnique.pipelineRef.template as<gfx::Pipeline>();
-                
+
                 // command set (draw):
-                // get command count and command index: 
+                // get command count and command index:
                 auto commandCount = uint32_t{ 0 };
                 auto commandIndex = std::numeric_limits<size_t>::max();
                 if (isIndexed) {
-                    auto drawCommandsSetIt = indexedDrawBatchBufferStagings_.find(sceneId, prePassId, prePassPipelineId, frameIndex);
+                    auto drawCommandsSetIt =
+                      indexedDrawBatchBufferStagings_.find(sceneId, prePassId, prePassPipelineId, frameIndex);
                     assert(drawCommandsSetIt != indexedDrawBatchBufferStagings_.end());
 
                     auto firstIndex = geometry.firstIndex();
@@ -304,24 +309,60 @@ auto MeshRenderSystem::run(Root<Config>& root,
                     gBufferDescriptorSetIt = newIt;
                 }
 
+                // per draw constants allocation (for all commands of this draw)
+                auto perDrawConstantsIt = perDrawData_.find(sceneId, frameIndex);
+
+                // had to be created in the validateBatches()
+                assert(perDrawConstantsIt != perDrawData_.end());
+                auto& [perDarwConstantsKey, perDrawConstants] = *perDrawConstantsIt;
+
                 // command set (draw) constants:
                 // for now:
-                // per-pass and g-buffer can use the same per draw / per instance data, 
+                // per-pass and g-buffer can use the same per draw / per instance data,
                 // so, use the same buffers for both depends on per-pass descriptor set id
                 auto& [dsKey, perDrawDsRef] = *prePassDescriptorSetIt;
                 auto drawConstantsOffsetIt = perDrawDataOffsets_.find(static_cast<uint64_t>(perDrawDsRef.id()));
                 if (drawConstantsOffsetIt == perDrawDataOffsets_.end()) {
-                    // per draw constants allocation (for all commands of this draw)
-                    auto perDrawConstantsIt = perDrawData_.find(sceneId, frameIndex);
-                    
-                    // had to be created in the validateBatches()
-                    assert(perDrawConstantsIt != perDrawData_.end());
-                    auto& [perDarwConstantsKey, perDrawConstants] = *perDrawConstantsIt;
                     auto& [nextDrawOffset, drawDataStagingRef, drawDataBufferRef] = perDrawConstants;
 
-                    // allocation (use command count here)
+                    auto& staging = drawDataStagingRef.as<gfx::Buffer>();
+                    auto stagingSize = staging.size();
+                    auto perDrawDataRequiredSize = alignUp(commandCount * sizeof(shaders::MeshPassPerBatchData),
+                                                           device.limits().minStorageBufferOffsetAlignment);
+
+                    // big enough buffer nust be allocated in the validateBatches()
+                    assert((nextDrawOffset + perDrawDataRequiredSize) <= stagingSize);
+
+                    auto [newIt, success] =
+                      perDrawDataOffsets_.add(nextDrawOffset, static_cast<uint64_t>(perDrawDsRef.id()));
+                    assert(success);
+
+                    nextDrawOffset += perDrawDataRequiredSize;
+
+                    drawConstantsOffsetIt = newIt;
                 }
 
+                auto perBatchOffsetsIt =
+                  perBatchDataOffsets_.find(static_cast<uint64_t>(perDrawDsRef.id()), commandIndex);
+                if (perBatchOffsetsIt == perBatchDataOffsets_.end()) {
+                    // if new command in draw
+                    auto& [_, offset] = *drawConstantsOffsetIt;
+                    auto& [nextDrawOffset, drawDataStagingRef, drawDataBufferRef] = perDrawConstants;
+                    auto& staging = drawDataStagingRef.as<gfx::Buffer>();
+
+                    auto* perDrawDataPtr = reinterpret_cast<std::byte*>(staging.map()) + offset;
+                    auto* perBatchDataPtr =
+                      reinterpret_cast<shaders::MeshPassPerBatchData*>(perDrawDataPtr) + commandIndex;
+
+                    auto perBatchData = shaders::MeshPassPerBatchData{};
+                    // perBatchData.vertices = 0;
+                    // TODO:: fill buffer instances and vertices
+                    // TODO:: extract geometry buffer and allocate buffer for instances
+
+                    memcpy(perBatchDataPtr, &perBatchData, sizeof(shaders::MeshPassPerBatchData));
+                }
+
+                // TODO:: setup descriptor sets
                 // TODO::
             }
             // TODO:: prepare per draw data
