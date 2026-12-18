@@ -417,6 +417,9 @@ Device::Device(core::ResourceManagerBase* resourceManager,
 
     limits_.maxColorAttachmentCount = static_cast<uint8_t>(physicalDeviceProperties.limits.maxColorAttachments);
     limits_.minUniformBufferOffsetAlignment = physicalDeviceProperties.limits.minUniformBufferOffsetAlignment;
+    limits_.maxUniformBufferRange = physicalDeviceProperties.limits.maxUniformBufferRange;
+    limits_.minStorageBufferOffsetAlignment = physicalDeviceProperties.limits.minStorageBufferOffsetAlignment;
+    limits_.maxStorageBufferRange = physicalDeviceProperties.limits.maxStorageBufferRange;
 
     pipelineManager_ = std::make_unique<PipelineManager>(this);
 
@@ -435,18 +438,6 @@ auto Device::createSignal(SignalType signalType, uint64_t initialValue /* = 0*/)
     result = resManager.allocResource<gfx::Signal>(deviceRef, signalType, initialValue);
 
     return result;
-}
-
-auto Device::createDrawIndirectCommands(uint32_t initialCommandCount) -> gfx::DrawIndirectCommands
-{
-    auto deviceRef = getSharedFromThis(this);
-    return gfx::DrawIndirectCommands{ deviceRef, initialCommandCount };
-}
-
-auto Device::createIndexedDrawIndirectCommands(uint32_t initialCommandCount) -> gfx::DrawIndexedIndirectCommands
-{
-    auto deviceRef = getSharedFromThis(this);
-    return gfx::DrawIndexedIndirectCommands{ deviceRef, initialCommandCount };
 }
 
 auto Device::createBuffer(GpuMemoryAllocationFlagBits allocationFlags,

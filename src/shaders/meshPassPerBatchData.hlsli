@@ -27,7 +27,7 @@ struct InstancedBatchData
     uint64_t vertices;
 };
 
-struct MeshPassPerDrawData
+struct MeshPassPerBatchData
 {
     uint64_t instancedBatchData;
 };
