@@ -250,15 +250,27 @@ auto MeshRenderSystem::run(Root<Config>& root,
                 // command set (draw):
                 // get command count and command index: 
                 auto commandCount = uint32_t{ 0 };
+                auto commandIndex = std::numeric_limits<size_t>::max();
                 if (isIndexed) {
                     auto drawCommandsSetIt = indexedDrawBatchBufferStagings_.find(sceneId, prePassId, prePassPipelineId, frameIndex);
                     assert(drawCommandsSetIt != indexedDrawBatchBufferStagings_.end());
 
+                    auto firstIndex = geometry.firstIndex();
+                    auto indexCount = geometry.indexCount();
+
                     auto& [drawCommandsSetKey, drawCommandsSet] = *drawCommandsSetIt;
                     commandCount = drawCommandsSet.commandCount();
-                    // TODO:: get command index
+                    commandIndex = drawCommandsSet.commandIndex(geometryId, 0, firstIndex, indexCount);
                 } else {
-                    // TODO::
+                    auto drawCommandsSetIt =
+                      nonIndexedDrawBatchBufferStagings_.find(sceneId, prePassId, prePassPipelineId, frameIndex);
+                    assert(drawCommandsSetIt != nonIndexedDrawBatchBufferStagings_.end());
+
+                    auto vertexCount = geometry.vertexCount();
+
+                    auto& [drawCommandsSetKey, drawCommandsSet] = *drawCommandsSetIt;
+                    commandCount = drawCommandsSet.commandCount();
+                    commandIndex = drawCommandsSet.commandIndex(geometryId, 0, vertexCount);
                 }
 
                 // descriptor set for command set (draw):
@@ -281,7 +293,15 @@ auto MeshRenderSystem::run(Root<Config>& root,
                 }
 
                 if (gBufferDescriptorSetIt == perDrawDescriptorSets_.end()) {
-                    // TODO::
+                    auto& bindingSchema = gBufferPipeline.bindingSchema();
+                    auto descriptorSetRef = device.allocateDescriptorSetBySchema(
+                      bindingSchema, metrix::value_cast(gfx::DescriptorSpace::PER_DRAW_STATIC), false);
+
+                    auto [newIt, success] = perDrawDescriptorSets_.add(
+                      descriptorSetRef, prePassId, sceneId, prePassPipelineId, frameIndex, isIndexed);
+                    assert(success);
+
+                    gBufferDescriptorSetIt = newIt;
                 }
 
                 // command set (draw) constants:
