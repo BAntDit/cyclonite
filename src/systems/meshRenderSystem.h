@@ -330,7 +330,7 @@ auto MeshRenderSystem::run(Root<Config>& root,
                     auto perDrawDataRequiredSize = alignUp(commandCount * sizeof(shaders::MeshPassPerBatchData),
                                                            device.limits().minStorageBufferOffsetAlignment);
 
-                    // big enough buffer nust be allocated in the validateBatches()
+                    // big enough buffer must be allocated in the validateBatches()
                     assert((nextDrawOffset + perDrawDataRequiredSize) <= stagingSize);
 
                     auto [newIt, success] =
@@ -354,11 +354,17 @@ auto MeshRenderSystem::run(Root<Config>& root,
                     auto* perBatchDataPtr =
                       reinterpret_cast<shaders::MeshPassPerBatchData*>(perDrawDataPtr) + commandIndex;
 
+                    // TODO:: took from material
+                    auto fvf = shared::VertexFormatFlagBits{};
+                    fvf.set(shared::VertexFormatFlags::POSITION, shared::VertexFormatFlags::NORMAL);
+
+                    auto vertexBufferRef = geometry.getBufferByFVF(fvf);
+                    auto& vertexBuffer = vertexBufferRef.template as<gfx::Buffer>();
+
                     auto perBatchData = shaders::MeshPassPerBatchData{};
-                    // perBatchData.vertices = 0;
-                    // TODO:: fill buffer instances and vertices
-                    // TODO:: extract geometry buffer and allocate buffer for instances
-                    // TODO:: make possible extract buffer by FVF
+                    perBatchData.vertices = vertexBuffer.deviceAddress();
+                    // TODO:: fill buffer instances
+                    // TODO:: allocate buffer for instances
 
                     memcpy(perBatchDataPtr, &perBatchData, sizeof(shaders::MeshPassPerBatchData));
                 }
