@@ -674,4 +674,13 @@ void Geometry::setIndices(core::ResourceSharedRef const& stagingRef, gfx::IndexT
 
     geometryManager_->commitGpuData(stagingRef, indices_.indexBuffer(), indices_.firstIndex() * bytesPerIndex, size);
 }
+
+auto Geometry::getBufferByFVF(shared::VertexFormatFlagBits fvf) const -> core::ResourceSharedRef
+{
+    auto bufferRef = core::ResourceSharedRef{};
+    if (auto* refPtr = buffers_.at(fvf.value); refPtr != nullptr) {
+        bufferRef = *refPtr;
+    }
+    return bufferRef;
+}
 }

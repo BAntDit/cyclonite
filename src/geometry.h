@@ -57,6 +57,8 @@ public:
     template<AttributeContainerConcept AttributeContainer>
     void setupBufferLayout(AttributeContainer&& attributes);
 
+    [[nodiscard]] auto getBufferByFVF(shared::VertexFormatFlagBits fvf) const -> core::ResourceSharedRef;
+
     [[nodiscard]] auto isIndexed() const -> bool { return indices_.indexCount() > 0; }
 
     [[nodiscard]] auto firstIndex() const -> uint32_t { return indices_.firstIndex(); }
