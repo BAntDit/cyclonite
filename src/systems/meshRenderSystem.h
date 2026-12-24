@@ -18,6 +18,7 @@
 #include "shaders/meshPassConstants.hlsli"
 #include "shaders/meshPassPerBatchData.hlsli"
 #include "systemBase.h"
+#include <glm/gtc/matrix_access.hpp>
 
 namespace cyclonite::systems {
 class MeshRenderSystem : public SystemBase
@@ -103,7 +104,7 @@ private:
     // frame index
 
     // value:
-    // write index
+    // write offset
     // instanced data staging
     // instanced data buffer
     core::StaticHashTable<std::tuple<size_t, core::ResourceSharedRef, core::ResourceSharedRef>,
@@ -158,7 +159,9 @@ private:
     core::StaticHashTable<size_t, max_per_draw_descriptor_set_count_v, uint64_t> perDrawDataOffsets_;
 
     // key: descriptor set id, commandIndex
-    // value: per batch offset (to instance transforms, to last instance)
+    // value: byte offsets in the perBatchData_ buffers:
+    // first - where transforms of the command start from
+    // second - where to write transform of the next instance of the command
     core::StaticHashTable<std::pair<size_t, size_t>, max_per_draw_descriptor_set_count_v, uint64_t, size_t>
       perBatchDataOffsets_;
 
@@ -255,6 +258,7 @@ auto MeshRenderSystem::run(Root<Config>& root,
                 // get command count and command index:
                 auto commandCount = uint32_t{ 0 };
                 auto commandIndex = std::numeric_limits<size_t>::max();
+                auto commandInstanceCount = uint32_t{ 0 };
                 if (isIndexed) {
                     auto drawCommandsSetIt =
                       indexedDrawBatchBufferStagings_.find(sceneId, prePassId, prePassPipelineId, frameIndex);
@@ -266,6 +270,8 @@ auto MeshRenderSystem::run(Root<Config>& root,
                     auto& [drawCommandsSetKey, drawCommandsSet] = *drawCommandsSetIt;
                     commandCount = drawCommandsSet.commandCount();
                     commandIndex = drawCommandsSet.commandIndex(geometryId, 0, firstIndex, indexCount);
+                    assert(commandIndex != std::numeric_limits<size_t>::max());
+                    commandInstanceCount = std::as_const(drawCommandsSet).instanceCount(commandIndex);
                 } else {
                     auto drawCommandsSetIt =
                       nonIndexedDrawBatchBufferStagings_.find(sceneId, prePassId, prePassPipelineId, frameIndex);
@@ -276,6 +282,8 @@ auto MeshRenderSystem::run(Root<Config>& root,
                     auto& [drawCommandsSetKey, drawCommandsSet] = *drawCommandsSetIt;
                     commandCount = drawCommandsSet.commandCount();
                     commandIndex = drawCommandsSet.commandIndex(geometryId, 0, vertexCount);
+                    assert(commandIndex != std::numeric_limits<size_t>::max());
+                    commandInstanceCount = std::as_const(drawCommandsSet).instanceCount(commandIndex);
                 }
 
                 // descriptor set for command set (draw):
@@ -342,10 +350,34 @@ auto MeshRenderSystem::run(Root<Config>& root,
                     drawConstantsOffsetIt = newIt;
                 }
 
+                // instances data (for all commands of all draws)
+                auto instancesDataIt = perBatchData_.find(sceneId, frameIndex);
+
+                // had to be created in the validateBatches()
+                assert(instancesDataIt != perBatchData_.end());
+                auto& [instancesDataKey, instancesData] = *instancesDataIt;
+                auto& [nextBatchOffset, instancesStagingRef, instancesBufferRef] = instancesData;
+                auto& instancesStaging = instancesStagingRef.template as<gfx::Buffer>();
+
                 auto perBatchOffsetsIt =
                   perBatchDataOffsets_.find(static_cast<uint64_t>(perDrawDsRef.id()), commandIndex);
                 if (perBatchOffsetsIt == perBatchDataOffsets_.end()) {
                     // if new command in draw
+                    // allocate space for transforms of all instances of the command
+                    auto transformsSize = alignUp(commandInstanceCount * sizeof(shaders::Transform),
+                                                  device.limits().minStorageBufferOffsetAlignment);
+
+                    // big enough buffer must be allocated in the validateBatches()
+                    assert((nextBatchOffset + transformsSize) <= instancesStaging.size());
+
+                    auto [newIt, success] =
+                      perBatchDataOffsets_.add(std::make_pair(nextBatchOffset, nextBatchOffset),
+                                               static_cast<uint64_t>(perDrawDsRef.id()),
+                                               commandIndex);
+                    assert(success);
+
+                    perBatchOffsetsIt = newIt;
+
                     auto& [_, offset] = *drawConstantsOffsetIt;
                     auto& [nextDrawOffset, drawDataStagingRef, drawDataBufferRef] = perDrawConstants;
                     auto& staging = drawDataStagingRef.as<gfx::Buffer>();
@@ -363,10 +395,34 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
                     auto perBatchData = shaders::MeshPassPerBatchData{};
                     perBatchData.vertices = vertexBuffer.deviceAddress();
-                    // TODO:: fill buffer instances
-                    // TODO:: allocate buffer for instances
+                    // staging is copied to the buffer as is, so offsets are the same for both
+                    perBatchData.transforms =
+                      instancesBufferRef.template as<gfx::Buffer>().deviceAddress() + nextBatchOffset;
+
+                    nextBatchOffset += transformsSize;
 
                     memcpy(perBatchDataPtr, &perBatchData, sizeof(shaders::MeshPassPerBatchData));
+                }
+
+                { // write instance transform
+                    auto& [perBatchOffsetsKey, perBatchOffsets] = *perBatchOffsetsIt;
+                    auto& [transformsOffset, nextInstanceOffset] = perBatchOffsets;
+
+                    assert((nextInstanceOffset + sizeof(shaders::Transform)) <=
+                           (transformsOffset + commandInstanceCount * sizeof(shaders::Transform)));
+
+                    // shader expects first three rows of the world matrix (glm matrices are column-major)
+                    auto const& worldMatrix = transform.worldMatrix();
+                    auto instanceTransform = shaders::Transform{};
+                    instanceTransform.xAxisTranslationX = glm::row(worldMatrix, 0);
+                    instanceTransform.yAxisTranslationY = glm::row(worldMatrix, 1);
+                    instanceTransform.zAxisTranslationZ = glm::row(worldMatrix, 2);
+
+                    memcpy(reinterpret_cast<std::byte*>(instancesStaging.map()) + nextInstanceOffset,
+                           &instanceTransform,
+                           sizeof(shaders::Transform));
+
+                    nextInstanceOffset += sizeof(shaders::Transform);
                 }
 
                 // TODO:: setup descriptor sets
@@ -374,7 +430,6 @@ auto MeshRenderSystem::run(Root<Config>& root,
             }
             // TODO:: prepare per draw data
             // TODO:: and descriptor set (bound everything to descriptor existence)
-            // TODO:: prepare batch data (instances)
         }
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);

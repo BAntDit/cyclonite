@@ -596,20 +596,24 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
         auto& [perBatchDataWriteOffset, perBatchStagingRef, perBatchBufferRef] = perBatchData;
         auto& perBatchStaging = perBatchStagingRef.as<gfx::Buffer>();
 
+        // transforms of each command are aligned, so reserve space for the padding (one alignment per command at most)
+        auto perBatchDataRequiredSize = currentFrameInstanceCount_ * sizeof(shaders::Transform) +
+                                        currentFrameCommandCount_ * device.limits().minStorageBufferOffsetAlignment;
+
         if (!perBatchStagingRef.valid() ||
-            perBatchStaging.size() < currentFrameInstanceCount_ * sizeof(shaders::Transform)) {
+            perBatchStaging.size() < perBatchDataRequiredSize) {
             perBatchStagingRef = device.createBuffer(
               gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE,
                                                 gfx::GpuMemoryAllocationFlags::PERSISTENT_MAPPED_MEMORY },
               gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::TRANSFER_SRC },
-              currentFrameInstanceCount_ * sizeof(shaders::Transform));
+              perBatchDataRequiredSize);
 
             perBatchBufferRef =
               device.createBuffer(gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY },
                                   gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::STORAGE_BUFFER,
                                                             gfx::BufferUsageFlags::TRANSFER_DST,
                                                             gfx::BufferUsageFlags::SHADER_DEVICE_ADDRESS },
-                                  currentFrameInstanceCount_ * sizeof(shaders::Transform));
+                                  perBatchDataRequiredSize);
         }
 
         perBatchDataWriteOffset = 0;
