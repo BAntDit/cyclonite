@@ -6,6 +6,8 @@
 #include "typedefs.h"
 #endif
 
+#define MESH_PASS_PER_DRAW_BIND_POINT 0
+
 namespace cyclonite::shaders
 {
 struct Vertex

@@ -67,6 +67,12 @@ public:
                                                bool isIndexed) const -> core::ResourceSharedRef const&;
 
 private:
+    void handlePerDrawData(components::Mesh const& mesh,
+                           components::Transform const& transform,
+                           uint64_t passId,
+                           uint64_t sceneId,
+                           uint64_t frameIndex);
+
     auto handleSubMesh(core::ResourceSharedRef const& geometryRef,
                        core::ResourceSharedRef const& materialRef,
                        uint64_t passId,
@@ -155,8 +161,8 @@ private:
       perDrawDescriptorSets_;
 
     // key:: descriptor set id
-    // value:: per draw offset
-    core::StaticHashTable<size_t, max_per_draw_descriptor_set_count_v, uint64_t> perDrawDataOffsets_;
+    // value:: per draw offset, per draw buffer size
+    core::StaticHashTable<std::pair<size_t, size_t>, max_per_draw_descriptor_set_count_v, uint64_t> perDrawDataOffsets_;
 
     // key: descriptor set id, commandIndex
     // value: byte offsets in the perBatchData_ buffers:
@@ -238,198 +244,8 @@ auto MeshRenderSystem::run(Root<Config>& root,
         perBatchDataOffsets_.clear();
         auto instancesView = ecs.template getView<components::Mesh, components::Transform>();
         for (auto&& [entity, mesh, transform] : instancesView) {
-            for (auto&& [geometryRef, materialRef] : mesh.subMeshes()) {
-                // instance:
-                auto geometryId = static_cast<uint64_t>(geometryRef.id());
-                auto& geometry = geometryRef.template as<Geometry>();
-                auto isIndexed = geometry.isIndexed();
-
-                auto& material = materialRef.template as<Material>();
-                auto& prePassTechnique = material.getPassTechnique(prePassId);
-                auto& gBufferTechnique = material.getPassTechnique(gBufferPassId);
-
-                auto prePassPipelineId = static_cast<uint64_t>(prePassTechnique.pipelineRef.id());
-                auto& prePassPipeline = prePassTechnique.pipelineRef.template as<gfx::Pipeline>();
-
-                auto gBufferPipelineId = static_cast<uint64_t>(gBufferTechnique.pipelineRef.id());
-                auto& gBufferPipeline = gBufferTechnique.pipelineRef.template as<gfx::Pipeline>();
-
-                // command set (draw):
-                // get command count and command index:
-                auto commandCount = uint32_t{ 0 };
-                auto commandIndex = std::numeric_limits<size_t>::max();
-                auto commandInstanceCount = uint32_t{ 0 };
-                if (isIndexed) {
-                    auto drawCommandsSetIt =
-                      indexedDrawBatchBufferStagings_.find(sceneId, prePassId, prePassPipelineId, frameIndex);
-                    assert(drawCommandsSetIt != indexedDrawBatchBufferStagings_.end());
-
-                    auto firstIndex = geometry.firstIndex();
-                    auto indexCount = geometry.indexCount();
-
-                    auto& [drawCommandsSetKey, drawCommandsSet] = *drawCommandsSetIt;
-                    commandCount = drawCommandsSet.commandCount();
-                    commandIndex = drawCommandsSet.commandIndex(geometryId, 0, firstIndex, indexCount);
-                    assert(commandIndex != std::numeric_limits<size_t>::max());
-                    commandInstanceCount = std::as_const(drawCommandsSet).instanceCount(commandIndex);
-                } else {
-                    auto drawCommandsSetIt =
-                      nonIndexedDrawBatchBufferStagings_.find(sceneId, prePassId, prePassPipelineId, frameIndex);
-                    assert(drawCommandsSetIt != nonIndexedDrawBatchBufferStagings_.end());
-
-                    auto vertexCount = geometry.vertexCount();
-
-                    auto& [drawCommandsSetKey, drawCommandsSet] = *drawCommandsSetIt;
-                    commandCount = drawCommandsSet.commandCount();
-                    commandIndex = drawCommandsSet.commandIndex(geometryId, 0, vertexCount);
-                    assert(commandIndex != std::numeric_limits<size_t>::max());
-                    commandInstanceCount = std::as_const(drawCommandsSet).instanceCount(commandIndex);
-                }
-
-                // descriptor set for command set (draw):
-                auto prePassDescriptorSetIt =
-                  perDrawDescriptorSets_.find(prePassId, sceneId, prePassPipelineId, frameIndex, isIndexed);
-
-                auto gBufferDescriptorSetIt =
-                  perDrawDescriptorSets_.find(gBufferPassId, sceneId, gBufferPipelineId, frameIndex, isIndexed);
-
-                if (prePassDescriptorSetIt == perDrawDescriptorSets_.end()) {
-                    auto& bindingSchema = prePassPipeline.bindingSchema();
-                    auto descriptorSetRef = device.allocateDescriptorSetBySchema(
-                      bindingSchema, metrix::value_cast(gfx::DescriptorSpace::PER_DRAW_STATIC), false);
-
-                    auto [newIt, success] = perDrawDescriptorSets_.add(
-                      descriptorSetRef, prePassId, sceneId, prePassPipelineId, frameIndex, isIndexed);
-                    assert(success);
-
-                    prePassDescriptorSetIt = newIt;
-                }
-
-                if (gBufferDescriptorSetIt == perDrawDescriptorSets_.end()) {
-                    auto& bindingSchema = gBufferPipeline.bindingSchema();
-                    auto descriptorSetRef = device.allocateDescriptorSetBySchema(
-                      bindingSchema, metrix::value_cast(gfx::DescriptorSpace::PER_DRAW_STATIC), false);
-
-                    auto [newIt, success] = perDrawDescriptorSets_.add(
-                      descriptorSetRef, prePassId, sceneId, prePassPipelineId, frameIndex, isIndexed);
-                    assert(success);
-
-                    gBufferDescriptorSetIt = newIt;
-                }
-
-                // per draw constants allocation (for all commands of this draw)
-                auto perDrawConstantsIt = perDrawData_.find(sceneId, frameIndex);
-
-                // had to be created in the validateBatches()
-                assert(perDrawConstantsIt != perDrawData_.end());
-                auto& [perDarwConstantsKey, perDrawConstants] = *perDrawConstantsIt;
-
-                // command set (draw) constants:
-                // for now:
-                // per-pass and g-buffer can use the same per draw / per instance data,
-                // so, use the same buffers for both depends on per-pass descriptor set id
-                auto& [dsKey, perDrawDsRef] = *prePassDescriptorSetIt;
-                auto drawConstantsOffsetIt = perDrawDataOffsets_.find(static_cast<uint64_t>(perDrawDsRef.id()));
-                if (drawConstantsOffsetIt == perDrawDataOffsets_.end()) {
-                    auto& [nextDrawOffset, drawDataStagingRef, drawDataBufferRef] = perDrawConstants;
-
-                    auto& staging = drawDataStagingRef.as<gfx::Buffer>();
-                    auto stagingSize = staging.size();
-                    auto perDrawDataRequiredSize = alignUp(commandCount * sizeof(shaders::MeshPassPerBatchData),
-                                                           device.limits().minStorageBufferOffsetAlignment);
-
-                    // big enough buffer must be allocated in the validateBatches()
-                    assert((nextDrawOffset + perDrawDataRequiredSize) <= stagingSize);
-
-                    auto [newIt, success] =
-                      perDrawDataOffsets_.add(nextDrawOffset, static_cast<uint64_t>(perDrawDsRef.id()));
-                    assert(success);
-
-                    nextDrawOffset += perDrawDataRequiredSize;
-
-                    drawConstantsOffsetIt = newIt;
-                }
-
-                // instances data (for all commands of all draws)
-                auto instancesDataIt = perBatchData_.find(sceneId, frameIndex);
-
-                // had to be created in the validateBatches()
-                assert(instancesDataIt != perBatchData_.end());
-                auto& [instancesDataKey, instancesData] = *instancesDataIt;
-                auto& [nextBatchOffset, instancesStagingRef, instancesBufferRef] = instancesData;
-                auto& instancesStaging = instancesStagingRef.template as<gfx::Buffer>();
-
-                auto perBatchOffsetsIt =
-                  perBatchDataOffsets_.find(static_cast<uint64_t>(perDrawDsRef.id()), commandIndex);
-                if (perBatchOffsetsIt == perBatchDataOffsets_.end()) {
-                    // if new command in draw
-                    // allocate space for transforms of all instances of the command
-                    auto transformsSize = alignUp(commandInstanceCount * sizeof(shaders::Transform),
-                                                  device.limits().minStorageBufferOffsetAlignment);
-
-                    // big enough buffer must be allocated in the validateBatches()
-                    assert((nextBatchOffset + transformsSize) <= instancesStaging.size());
-
-                    auto [newIt, success] =
-                      perBatchDataOffsets_.add(std::make_pair(nextBatchOffset, nextBatchOffset),
-                                               static_cast<uint64_t>(perDrawDsRef.id()),
-                                               commandIndex);
-                    assert(success);
-
-                    perBatchOffsetsIt = newIt;
-
-                    auto& [_, offset] = *drawConstantsOffsetIt;
-                    auto& [nextDrawOffset, drawDataStagingRef, drawDataBufferRef] = perDrawConstants;
-                    auto& staging = drawDataStagingRef.as<gfx::Buffer>();
-
-                    auto* perDrawDataPtr = reinterpret_cast<std::byte*>(staging.map()) + offset;
-                    auto* perBatchDataPtr =
-                      reinterpret_cast<shaders::MeshPassPerBatchData*>(perDrawDataPtr) + commandIndex;
-
-                    // TODO:: took from material
-                    auto fvf = shared::VertexFormatFlagBits{};
-                    fvf.set(shared::VertexFormatFlags::POSITION, shared::VertexFormatFlags::NORMAL);
-
-                    auto vertexBufferRef = geometry.getBufferByFVF(fvf);
-                    auto& vertexBuffer = vertexBufferRef.template as<gfx::Buffer>();
-
-                    auto perBatchData = shaders::MeshPassPerBatchData{};
-                    perBatchData.vertices = vertexBuffer.deviceAddress();
-                    // staging is copied to the buffer as is, so offsets are the same for both
-                    perBatchData.transforms =
-                      instancesBufferRef.template as<gfx::Buffer>().deviceAddress() + nextBatchOffset;
-
-                    nextBatchOffset += transformsSize;
-
-                    memcpy(perBatchDataPtr, &perBatchData, sizeof(shaders::MeshPassPerBatchData));
-                }
-
-                { // write instance transform
-                    auto& [perBatchOffsetsKey, perBatchOffsets] = *perBatchOffsetsIt;
-                    auto& [transformsOffset, nextInstanceOffset] = perBatchOffsets;
-
-                    assert((nextInstanceOffset + sizeof(shaders::Transform)) <=
-                           (transformsOffset + commandInstanceCount * sizeof(shaders::Transform)));
-
-                    // shader expects first three rows of the world matrix (glm matrices are column-major)
-                    auto const& worldMatrix = transform.worldMatrix();
-                    auto instanceTransform = shaders::Transform{};
-                    instanceTransform.xAxisTranslationX = glm::row(worldMatrix, 0);
-                    instanceTransform.yAxisTranslationY = glm::row(worldMatrix, 1);
-                    instanceTransform.zAxisTranslationZ = glm::row(worldMatrix, 2);
-
-                    memcpy(reinterpret_cast<std::byte*>(instancesStaging.map()) + nextInstanceOffset,
-                           &instanceTransform,
-                           sizeof(shaders::Transform));
-
-                    nextInstanceOffset += sizeof(shaders::Transform);
-                }
-
-                // TODO:: setup descriptor sets
-                // TODO::
-            }
-            // TODO:: prepare per draw data
-            // TODO:: and descriptor set (bound everything to descriptor existence)
+            handlePerDrawData(mesh, transform, prePassId, sceneId, frameIndex);
+            handlePerDrawData(mesh, transform, gBufferPassId, sceneId, frameIndex);
         }
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
