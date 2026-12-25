@@ -719,6 +719,22 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
                                                             static_cast<uint64_t>(perDrawDescriptorSetRef.id()));
             assert(success);
 
+            // buffers are not reallocated after the validateBatches(),
+            // so it is enough to update descriptor set once per draw
+            auto resDesc = gfx::BufferResourceDescription{};
+            resDesc.type = gfx::DescriptorType::STORAGE_BUFFER;
+            resDesc.size = perDrawDataSize;
+            resDesc.offset = nextDrawOffset;
+
+            auto descriptorWriteData = gfx::DescriptorWriteData{};
+            descriptorWriteData.binding = MESH_PASS_PER_DRAW_BIND_POINT;
+            descriptorWriteData.desc = resDesc;
+            descriptorWriteData.element = 0;
+            descriptorWriteData.resource = drawDataBufferRef;
+
+            auto& perDrawDescriptorSet = perDrawDescriptorSetRef.as<gfx::DescriptorSet>();
+            perDrawDescriptorSet.update(std::span{ &descriptorWriteData, 1 });
+
             nextDrawOffset += perDrawDataRequiredSize;
 
             drawConstantsOffsetIt = newIt;
@@ -786,35 +802,6 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
 
             nextInstanceOffset += sizeof(shaders::Transform);
         }
-    }
-
-    for (auto&& [dsKey, dsRef] : perDrawDescriptorSets_) {
-        auto [dsPassId, dsSceneId, pipelineId, dsFrameIndex, isIndexed] = dsKey;
-
-        if (dsSceneId != sceneId || dsFrameIndex != frameIndex || dsPassId != passId) {
-            continue;
-        }
-
-        auto dsId = static_cast<uint64_t>(dsRef.id());
-        auto offsetIt = perDrawDataOffsets_.find(dsId);
-        assert(offsetIt != perDrawDataOffsets_.end());
-
-        auto [_, offsetSizePair] = *offsetIt;
-        auto [offset, size] = offsetSizePair;
-
-        auto resDesc = gfx::BufferResourceDescription{};
-        resDesc.type = gfx::DescriptorType::STORAGE_BUFFER;
-        resDesc.size = size;
-        resDesc.offset = offset;
-
-        auto descriptorWriteData = gfx::DescriptorWriteData{};
-        descriptorWriteData.binding = MESH_PASS_PER_DRAW_BIND_POINT;
-        descriptorWriteData.desc = resDesc;
-        descriptorWriteData.element = 0;
-        descriptorWriteData.resource = drawDataBufferRef;
-
-        auto& perDrawDescriptorSet = dsRef.template as<gfx::DescriptorSet>();
-        perDrawDescriptorSet.update(std::span{ &descriptorWriteData, 1 });
     }
 }
 
