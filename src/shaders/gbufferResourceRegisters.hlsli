@@ -5,7 +5,8 @@
 #include "meshPassConstants.hlsli"
 #include "meshPassPerBatchData.hlsli"
 
-#define MESH_PASS_PER_DRAW_DATA_REGISTER(regType, regNumber) regType#regNumber
+#define CONCAT_REGISTER_PARTS(a, b) a##b
+#define MESH_PASS_PER_DRAW_DATA_REGISTER(regType, regNumber) CONCAT_REGISTER_PARTS(regType, regNumber)
 
 [[vk::binding(0, 2)]] ConstantBuffer<cyclonite::shaders::MeshPassConstants> commonGBufferPassData: register(b0, space2);
 

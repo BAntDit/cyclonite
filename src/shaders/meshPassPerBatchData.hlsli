@@ -30,4 +30,4 @@ struct MeshPassPerBatchData
 };
 }
 
-#define // CYCLONITE_SHADERS_MESH_PASS_PER_DRAW_DATA
+#endif // CYCLONITE_SHADERS_MESH_PASS_PER_DRAW_DATA
