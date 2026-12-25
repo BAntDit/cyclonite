@@ -62,6 +62,14 @@ void DescriptorSet::update(std::span<DescriptorWriteData const> updateData)
     auto writeData = std::vector<VkWriteDescriptorSet>{};
     writeData.reserve(updateData.size());
 
+    // write descriptors keep pointers to these infos until vkUpdateDescriptorSets call,
+    // so capacity must be reserved up front to avoid reallocation
+    auto bufferInfos = std::vector<VkDescriptorBufferInfo>{};
+    bufferInfos.reserve(updateData.size());
+
+    auto imageInfos = std::vector<VkDescriptorImageInfo>{};
+    imageInfos.reserve(updateData.size());
+
     for (auto const& updateDesc : updateData) {
         auto& writeDesc = writeData.emplace_back();
         auto [resource, binding, element, desc] = updateDesc;
@@ -78,7 +86,7 @@ void DescriptorSet::update(std::span<DescriptorWriteData const> updateData)
 
         assert(resource.valid());
         if (descType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER || descType == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
-            auto bufferInfo = VkDescriptorBufferInfo{};
+            auto& bufferInfo = bufferInfos.emplace_back();
 
             auto const& bufferDesc = std::get<BufferResourceDescription>(desc);
             auto& buffer = resource.as<type_traits::platform_implementation_t<gfx::Buffer>>();
@@ -89,7 +97,7 @@ void DescriptorSet::update(std::span<DescriptorWriteData const> updateData)
 
             writeDesc.pBufferInfo = &bufferInfo;
         } else if (descType == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) {
-            auto imageInfo = VkDescriptorImageInfo{};
+            auto& imageInfo = imageInfos.emplace_back();
 
             auto& texture = resource.as<type_traits::platform_implementation_t<gfx::Texture>>();
             auto srvRef = texture.getSRV();
@@ -106,7 +114,7 @@ void DescriptorSet::update(std::span<DescriptorWriteData const> updateData)
 
             writeDesc.pImageInfo = &imageInfo;
         } else if (descType == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE) {
-            auto imageInfo = VkDescriptorImageInfo{};
+            auto& imageInfo = imageInfos.emplace_back();
             auto& texture = resource.as<type_traits::platform_implementation_t<gfx::Texture>>();
             auto srvRef = texture.getSRV();
 
