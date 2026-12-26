@@ -2,6 +2,7 @@
 #include "meshRenderSystem.h"
 #include "gfx/queueSubmissionRecorder.h"
 #include "gfx/renderPassBuilder.h"
+#include <algorithm>
 
 namespace cyclonite::systems {
 namespace {
@@ -17,8 +18,7 @@ struct TransferPrerecordJob
                       Buffers&& buffers)
     {
         auto sceneId = static_cast<uint64_t>(sceneRef.id());
-        auto bufferIt = buffers.begin();
-        while (bufferIt != buffers.end()) {
+        for (auto bufferIt = buffers.begin(); bufferIt != buffers.end(); ++bufferIt) {
             auto& [k, bufferRef] = *bufferIt;
             auto [scene, pass, pipeline, frame] = k;
 
@@ -41,7 +41,11 @@ struct TransferPrerecordJob
 
             auto& buffer = bufferRef.template as<gfx::Buffer>();
 
-            commandListRecorder.copyBuffers(v.staging(), bufferRef, 0, 0, buffer.size());
+            auto stagingRef = v.staging();
+            auto& staging = stagingRef.template as<gfx::Buffer>();
+            auto copySize = std::min(staging.size(), buffer.size());
+
+            commandListRecorder.copyBuffers(stagingRef, bufferRef, 0, 0, copySize);
 
             // release barrier
             commandListRecorder.releaseResourceToGraphics(
