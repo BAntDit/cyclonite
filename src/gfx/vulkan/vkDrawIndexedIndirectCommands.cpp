@@ -2,6 +2,9 @@
 #include "vkDrawIndexedIndirectCommands.h"
 #include "gfx/buffer.h"
 #include "gfx/device.h"
+#include <algorithm>
+#include <cstring>
+#include <limits>
 
 namespace cyclonite::gfx::vulkan {
 DrawIndexedIndirectCommands::DrawIndexedIndirectCommands(core::ResourceSharedRef const& deviceRef,
@@ -133,9 +136,17 @@ void DrawIndexedIndirectCommands::addCommand(uint64_t geometryId,
 
 void DrawIndexedIndirectCommands::validateStaging()
 {
-    auto readIndex = size_t{ 0 };
-    auto writeIndex = size_t{ 0 };
-    auto copySkipped = false;
+    assert(commandCount_ <= shadowBuffer_.size());
+
+    auto commandsEnd = std::next(shadowBuffer_.begin(), commandCount_);
+    if (std::any_of(shadowBuffer_.begin(), commandsEnd, [](auto const& c) -> bool { return c.instanceCount == 0; })) {
+        removeEmptyCommands();
+    }
+
+    if (commandCount_ == 0) {
+        state_ = DrawIndirectCommandState::UPDATE_NOTHING;
+        return;
+    }
 
     auto byteSize = commandCount_ * sizeof(VkDrawIndexedIndirectCommand);
 
@@ -163,38 +174,38 @@ void DrawIndexedIndirectCommands::validateStaging()
         commandsPtr_ = reinterpret_cast<VkDrawIndexedIndirectCommand*>(staging.map());
     }
 
-    commandCount_ = 0;
+    // command index in the staging must be the same as in the shadow buffer (shaders use it as draw id)
+    memcpy(commandsPtr_, shadowBuffer_.data(), byteSize);
 
-    while (readIndex < shadowBuffer_.size()) {
-        auto& command = shadowBuffer_[readIndex++];
+    state_ = DrawIndirectCommandState::UPDATE_HW_BUFFER;
+}
 
-        if (command.instanceCount == 0) {
-            copySkipped = true;
+void DrawIndexedIndirectCommands::removeEmptyCommands()
+{
+    constexpr auto removed_command_v = std::numeric_limits<size_t>::max();
+
+    auto newIndices = std::vector<size_t>(commandCount_, removed_command_v);
+    auto writeIndex = uint32_t{ 0 };
+
+    for (auto readIndex = uint32_t{ 0 }; readIndex < commandCount_; readIndex++) {
+        if (shadowBuffer_[readIndex].instanceCount == 0) {
             continue;
         }
 
-        if (copySkipped) {
-            auto originalReadIndex = readIndex;
-            while (originalReadIndex > writeIndex && readIndex < shadowBuffer_.size()) {
-                auto& dst = shadowBuffer_[writeIndex];
-                auto& src = shadowBuffer_[readIndex++];
-                memcpy(&dst, &src, sizeof(VkDrawIndexedIndirectCommand));
-                memcpy(commandsPtr_ + writeIndex, &src, sizeof(VkDrawIndexedIndirectCommand));
-
-                writeIndex++;
-                commandCount_++;
-            }
-            copySkipped = false;
-        }
-
-        if (readIndex < shadowBuffer_.size()) {
-            auto& src = shadowBuffer_[readIndex++];
-            memcpy(commandsPtr_ + writeIndex++, &src, sizeof(VkDrawIndexedIndirectCommand));
-            commandCount_++;
-        }
+        shadowBuffer_[writeIndex] = shadowBuffer_[readIndex];
+        newIndices[readIndex] = writeIndex++;
     }
 
-    state_ = DrawIndirectCommandState::UPDATE_HW_BUFFER;
+    commandCount_ = writeIndex;
+
+    // commands were moved, so geometries have to refer to the new indices
+    boost::unordered::erase_if(geometryToCommand_, [&newIndices](auto const& geometryCommand) -> bool {
+        return newIndices[geometryCommand.second] == removed_command_v;
+    });
+
+    for (auto& [_, commandIndex] : geometryToCommand_) {
+        commandIndex = newIndices[commandIndex];
+    }
 }
 
 void DrawIndexedIndirectCommands::reset()

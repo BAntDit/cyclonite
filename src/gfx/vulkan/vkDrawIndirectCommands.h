@@ -59,6 +59,8 @@ public:
     void reset();
 
 private:
+    void removeEmptyCommands();
+
     core::ResourceSharedRef deviceRef_;
     core::ResourceSharedRef stagingRef_;
     std::vector<VkDrawIndirectCommand> shadowBuffer_;
