@@ -116,7 +116,13 @@ void DrawIndexedIndirectCommands::addCommand(uint64_t geometryId,
     }
 
     if (shadowBuffer_.size() == commandCount_) {
-        shadowBuffer_.resize(commandCount_ * 2);
+        if (commandCount_ > 0) {
+            shadowBuffer_.resize(commandCount_ * 2);
+        } else if (shadowBuffer_.capacity() > shadowBuffer_.size()) {
+            shadowBuffer_.resize(shadowBuffer_.capacity());
+        } else {
+            shadowBuffer_.resize(shadowBuffer_.size() + 1);
+        }
     }
 
     auto [it, success] =
