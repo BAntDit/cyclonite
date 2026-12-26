@@ -432,7 +432,7 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
             submissionResetRequired = true;
             auto [newIt, success] = nonIndexedDrawBatchBufferStagings_.add(
               gfx::DrawIndirectCommands{ deviceRef_, 1 }, sceneId, passId, pipelineId, frameIndex);
-            if (success) {
+            if (!success) {
                 assert(false);
                 return submissionResetRequired;
             }
@@ -455,7 +455,7 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
             submissionResetRequired = true;
             auto [newIt, success] = indexedDrawBatchBufferStagings_.add(
               gfx::DrawIndexedIndirectCommands{ deviceRef_, 1 }, sceneId, passId, pipelineId, frameIndex);
-            if (success) {
+            if (!success) {
                 assert(false);
                 return submissionResetRequired;
             }
