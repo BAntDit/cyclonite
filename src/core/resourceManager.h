@@ -326,33 +326,36 @@ auto ResourceManager<ResourceTypes...>::allocResource(Args&&... args) -> Resourc
 template<ResourceConcept... ResourceTypes>
 void ResourceManager<ResourceTypes...>::free(uint32_t headerIndex)
 {
-    headersGuard_.lock();
+    auto deleter = resource_deleter_f{ nullptr };
+    auto* memory = std::add_pointer_t<std::byte>{ nullptr };
 
-    auto& header = headers_[headerIndex];
-    auto chunk = header.chunk;
-    auto idx = header.index;
-    auto type = header.type;
+    {
+        auto lock = std::unique_lock{ headersGuard_ };
 
-    auto& chunks = storage_.chunks[type];
+        auto& header = headers_[headerIndex];
+        ++header.version;
 
-    ++header.version;
+        deleter = header.deleter;
+        memory = storage_.chunks[header.type].at(header.chunk).resources[header.index].bytes;
+    }
 
-    headersGuard_.unlock();
+    // must be called without lock: destructor may release other resources
+    deleter(memory);
 
-    header.deleter(chunks[chunk].resources[idx].bytes);
+    {
+        auto lock = std::unique_lock{ headersGuard_ };
 
-    headersGuard_.lock();
+        // headers_ may be reallocated while it was unlocked, so take the header again
+        auto& header = headers_[headerIndex];
+        storage_.chunks[header.type].at(header.chunk).freeIndices.push_back(header.index);
 
-    chunks[chunk].freeIndices.push_back(idx);
+        header.type = std::numeric_limits<uint8_t>::max();
+        header.chunk = std::numeric_limits<uint16_t>::max();
+        header.index = std::numeric_limits<uint16_t>::max();
+        header.deleter = [](void*) -> void {};
 
-    header.type = std::numeric_limits<uint8_t>::max();
-    header.chunk = std::numeric_limits<uint16_t>::max();
-    header.index = std::numeric_limits<uint16_t>::max();
-    header.deleter = [](void*) -> void {};
-
-    emptyHeaders_.push_back(headerIndex);
-
-    headersGuard_.unlock();
+        emptyHeaders_.push_back(headerIndex);
+    }
 }
 
 template<ResourceConcept... ResourceTypes>
