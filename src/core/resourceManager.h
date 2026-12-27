@@ -398,22 +398,31 @@ void ResourceManager<ResourceTypes...>::releaseResourceDeferred(ResourceId id)
 template<ResourceConcept... ResourceTypes>
 void ResourceManager<ResourceTypes...>::gc(bool clearAll)
 {
-    auto lock = std::unique_lock{ headersGuard_ };
+    while (true) {
+        auto headerIndex = std::numeric_limits<uint32_t>::max();
 
-    do {
-        if (garbage_.empty())
-            break;
-        auto [tp, index] = garbage_.front();
+        {
+            auto lock = std::unique_lock{ headersGuard_ };
 
-        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - tp);
-        // TODO:: temporal gc logic
-        if (ms.count() >= 64 || clearAll) {
+            if (garbage_.empty()) {
+                break;
+            }
+
+            auto [tp, index] = garbage_.front();
+            auto ms =
+              std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - tp);
+
+            // TODO:: temporal gc logic
+            if (ms.count() < 64 && !clearAll) {
+                break;
+            }
+
             garbage_.pop_front();
-            free(index);
-        } else {
-            break;
+            headerIndex = index;
         }
-    } while (true);
+
+        free(headerIndex); // takes the lock itself
+    }
 }
 
 template<ResourceConcept... ResourceTypes>
