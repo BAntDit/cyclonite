@@ -111,6 +111,8 @@ class ResourceManager : public ResourceManagerBase
         static constexpr size_t invalid_resource_v = std::numeric_limits<size_t>::max();
     };
 
+    [[nodiscard]] auto getResourceById(ResourceId id) const -> ResourceSharedRef;
+
 public:
     using resource_type_list_t = metrix::type_list<ResourceTypes...>;
 
@@ -430,6 +432,31 @@ auto ResourceManager<ResourceTypes...>::resourceCount() const -> uint32_t
     }
 
     return count;
+}
+
+template<ResourceConcept... ResourceTypes>
+auto ResourceManager<ResourceTypes...>::getResourceById(ResourceId id) const -> ResourceSharedRef
+{
+    auto ref = ResourceSharedRef{};
+
+    if (isResourceValid(id)) {
+        auto lock = std::shared_lock{ headersGuard_ };
+
+        auto& header = headers_[id.index()];
+
+        auto chunkIdx = header.chunk;
+        auto idx = header.index;
+        auto type = header.type;
+
+        auto& chunks = storage_.chunks[type];
+
+        auto& chunk = chunks[chunkIdx];
+        auto* resourcePtr = reinterpret_cast<ResourceBase*>(chunk.resources[idx].bytes);
+
+        ref = makeResourceSharedRefUnsafe(resourcePtr);
+    }
+
+    return ref;
 }
 }
 
