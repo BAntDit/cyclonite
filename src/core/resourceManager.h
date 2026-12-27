@@ -111,8 +111,6 @@ class ResourceManager : public ResourceManagerBase
         static constexpr size_t invalid_resource_v = std::numeric_limits<size_t>::max();
     };
 
-    [[nodiscard]] auto getResourceById(ResourceId id) const -> ResourceSharedRef;
-
 public:
     using resource_type_list_t = metrix::type_list<ResourceTypes...>;
 
@@ -217,6 +215,8 @@ public:
 
     template<typename... Res>
     [[nodiscard]] auto resourceCount() const -> uint32_t;
+
+    [[nodiscard]] auto getResourceById(ResourceId id) const -> ResourceSharedRef;
 
 protected:
     void releaseResourceImmediate(ResourceId id) override;
@@ -437,26 +437,25 @@ auto ResourceManager<ResourceTypes...>::resourceCount() const -> uint32_t
 template<ResourceConcept... ResourceTypes>
 auto ResourceManager<ResourceTypes...>::getResourceById(ResourceId id) const -> ResourceSharedRef
 {
-    auto ref = ResourceSharedRef{};
+    auto lock = std::shared_lock{ headersGuard_ };
 
-    if (isResourceValid(id)) {
-        auto lock = std::shared_lock{ headersGuard_ };
-
-        auto& header = headers_[id.index()];
-
-        auto chunkIdx = header.chunk;
-        auto idx = header.index;
-        auto type = header.type;
-
-        auto& chunks = storage_.chunks[type];
-
-        auto& chunk = chunks[chunkIdx];
-        auto* resourcePtr = reinterpret_cast<ResourceBase*>(chunk.resources[idx].bytes);
-
-        ref = makeResourceSharedRefUnsafe(resourcePtr);
+    if (id.index() >= headers_.size()) {
+        return ResourceSharedRef{};
     }
 
-    return ref;
+    auto const& header = headers_[id.index()];
+    if (id.version() != header.version || header.type >= resource_meta_t::resource_type_count_v) {
+        return ResourceSharedRef{};
+    }
+
+    auto const& chunks = storage_.chunks[header.type];
+    auto chunkIt = chunks.find(header.chunk);
+    assert(chunkIt != chunks.end());
+
+    auto const* resource =
+      std::launder(reinterpret_cast<ResourceBase const*>(chunkIt->second.resources[header.index].bytes));
+
+    return makeResourceSharedRefUnsafe(const_cast<ResourceBase*>(resource));
 }
 }
 
