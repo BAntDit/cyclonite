@@ -12,7 +12,7 @@
 
 namespace cyclonite::gfx::interfaces {
 template<typename T>
-concept InstanceConcept = requires(T t) {
+concept InstanceConcept = requires(T t, T const& ct, core::ResourceId id) {
     { t.physicalDeviceCount() } -> std::same_as<uint32_t>;
 
     { t.bindlessResourceManager() };
@@ -20,6 +20,8 @@ concept InstanceConcept = requires(T t) {
     requires std::is_member_function_pointer_v<decltype(&T::createDevice)>;
 
     requires std::is_same_v<core::ResourceUniqueRef, metrix::member_function_return_type_t<decltype(&T::createDevice)>>;
+
+    { ct.getResourceById(id) } -> std::same_as<core::ResourceSharedRef>;
 };
 
 template<InstanceConcept InstanceImplementation>
@@ -28,6 +30,7 @@ class InstanceInterface : private InstanceImplementation
 public:
     using InstanceImplementation::bindlessResourceManager;
     using InstanceImplementation::createDevice;
+    using InstanceImplementation::getResourceById;
     using InstanceImplementation::InstanceImplementation;
     using InstanceImplementation::physicalDeviceCount;
 };

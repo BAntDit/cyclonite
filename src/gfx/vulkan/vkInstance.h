@@ -41,6 +41,12 @@ public:
 
     [[nodiscard]] auto bindlessResourceManager() -> BindlessResourceManager& { return *bindlessResourceManager_; }
 
+    [[nodiscard]] auto getResourceById(core::ResourceId resourceId) const -> core::ResourceSharedRef
+    {
+        assert(resourceManager_);
+        return resourceManager_->getResourceById(resourceId);
+    }
+
 private:
     [[nodiscard]] auto chooseBestPhysicalDevice() const -> uint32_t;
 
