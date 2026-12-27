@@ -345,7 +345,6 @@ void ResourceManager<ResourceTypes...>::free(uint32_t headerIndex)
     {
         auto lock = std::unique_lock{ headersGuard_ };
 
-        // headers_ may be reallocated while it was unlocked, so take the header again
         auto& header = headers_[headerIndex];
         storage_.chunks[header.type].at(header.chunk).freeIndices.push_back(header.index);
 
