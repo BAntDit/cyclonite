@@ -34,7 +34,7 @@ struct ResourceId
 
     [[nodiscard]] auto index() const -> uint32_t { return static_cast<uint32_t>(id_ & 0xffffffffUL); }
 
-    [[nodiscard]] auto version() const -> uint32_t { return static_cast<uint8_t>((id_ >> 32UL) & 0xffffffffUL); }
+    [[nodiscard]] auto version() const -> uint32_t { return static_cast<uint32_t>((id_ >> 32UL) & 0xffffffffUL); }
 
 private:
     uint64_t id_;
