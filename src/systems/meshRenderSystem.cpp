@@ -2,6 +2,7 @@
 #include "meshRenderSystem.h"
 #include "gfx/queueSubmissionRecorder.h"
 #include "gfx/renderPassBuilder.h"
+#include "gfx/instance.h"
 #include <algorithm>
 
 namespace cyclonite::systems {
@@ -197,6 +198,8 @@ struct DepthPrePassPrerecordJob
 
     void operator()()
     {
+        auto& gfxInstance = system->getGfxInstance().as<gfx::Instance>();
+
         auto& device = system->getDevice().as<gfx::Device>();
         auto& submissionManager = device.queueSubmissionManager();
 
@@ -232,8 +235,7 @@ struct DepthPrePassPrerecordJob
                     auto& [stagingKey, commands] = *nonIndexedBatchStagingIt;
                     auto [sceneId, passId, pipelineId, frameIndex] = stagingKey;
 
-                    assert(system->pipelines().find(pipelineId) != system->pipelines().end());
-                    auto pipelineRef = *(system->pipelines().at(pipelineId));
+                    auto pipelineRef = gfxInstance.getResourceById(core::ResourceId{ pipelineId });
 
                     commandListRecorder.bindPipeline(pipelineRef);
 
@@ -869,11 +871,13 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
     }
 }
 
-void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
+void MeshRenderSystem::init(core::ResourceSharedRef const& gfxInstance,
+                            core::ResourceSharedRef const& deviceRef,
                             ExecutionContext& executionContext,
                             std::string_view depthPrePassName,
                             std::string_view gBufferPassName)
 {
+    gfxInstanceRef_ = gfxInstance;
     deviceRef_ = deviceRef;
 
     auto& device = deviceRef_.as<gfx::Device>();

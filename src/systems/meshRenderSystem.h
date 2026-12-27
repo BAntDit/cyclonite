@@ -26,7 +26,8 @@ class MeshRenderSystem : public SystemBase
 public:
     MeshRenderSystem() = default;
 
-    void init(core::ResourceSharedRef const& deviceRef,
+    void init(core::ResourceSharedRef const& gfxInstance,
+              core::ResourceSharedRef const& deviceRef,
               ExecutionContext& executionContext,
               std::string_view depthPrePassName,
               std::string_view gBufferPassName);
@@ -38,6 +39,8 @@ public:
              ExecutionContext& executionContext) -> std::future<void>;
 
     [[nodiscard]] auto getDevice() const -> core::ResourceSharedRef { return deviceRef_; }
+
+    [[nodiscard]] auto getGfxInstance() const -> core::ResourceSharedRef { return gfxInstanceRef_; }
 
     [[nodiscard]] auto getPassConstantStaging(core::ResourceSharedRef const& sceneRef)
       -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>;
@@ -60,8 +63,6 @@ public:
     [[nodiscard]] auto perDrawData() const -> decltype(auto) { return (perDrawData_); }
 
     [[nodiscard]] auto perBatchData() const -> decltype(auto) { return (perBatchData_); }
-
-    [[nodiscard]] auto pipelines() const -> decltype(auto) { return (pipelines_); }
 
     [[nodiscard]] auto getPassDescriptorSet(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef;
 
@@ -98,16 +99,13 @@ private:
     static constexpr size_t max_draw_command_per_buffer_v = 16 * 1024;
     static constexpr uint32_t initial_draw_command_count_v = 64;
 
+    core::ResourceSharedRef gfxInstanceRef_;
     core::ResourceSharedRef deviceRef_;
 
     core::ResourceSharedRef depthPrePassRef_;
     core::ResourceSharedRef gBufferPassRef_;
 
     core::ResourceSharedRef commonBindingSchemaRef_;
-
-    // key:: pipeline id
-    // resets in the end of the frame (for current scene)
-    core::StaticHashTable<core::ResourceSharedRef, max_pipeline_count_per_frame_v, uint64_t> pipelines_;
 
     // key:
     // scene id
@@ -231,7 +229,6 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         for (auto&& [entity, mesh] : meshView) {
             for (auto&& [geometryRef, materialRef] : mesh.subMeshes()) {
-                auto geometryId = static_cast<uint64_t>(geometryRef.id());
                 auto& geometry = geometryRef.template as<Geometry>();
                 auto isIndexed = geometry.isIndexed();
 
