@@ -57,11 +57,62 @@ struct TransferPrerecordJob
         }
     }
 
+    // per draw / per batch data
+    template<typename DataTable>
+    void copyData(uint64_t frameIndex, gfx::CommandListRecorder& commandListRecorder, DataTable&& dataTable)
+    {
+        auto dataIt = dataTable.find(static_cast<uint64_t>(sceneRef.id()), frameIndex);
+
+        // had to be created in the validateBatches()
+        assert(dataIt != dataTable.end());
+
+        auto& [_, data] = *dataIt;
+        auto& [writeOffset, stagingRef, bufferRef] = data;
+
+        // acquiring barrier
+        commandListRecorder.acquireResourceForTransfer(
+          gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+          gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TRANSFER_BIT },
+          gfx::AccessFlagBits{},
+          gfx::AccessFlagBits{ gfx::AccessFlags::TRANSFER_WRITE_BIT },
+          bufferRef);
+
+        // recorded commands are reused between frames, while amount of written data (writeOffset) may vary,
+        // so whole buffer has to be copied
+        auto copySize =
+          std::min(stagingRef.template as<gfx::Buffer>().size(), bufferRef.template as<gfx::Buffer>().size());
+
+        commandListRecorder.copyBuffers(stagingRef, bufferRef, 0, 0, copySize);
+
+        // release barrier
+        commandListRecorder.releaseResourceToGraphics(
+          gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TRANSFER_BIT },
+          gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
+          gfx::AccessFlagBits{ gfx::AccessFlags::TRANSFER_WRITE_BIT },
+          gfx::AccessFlagBits{},
+          bufferRef);
+    }
+
+    template<typename DataTable>
+    void flushStaging(uint64_t frameIndex, DataTable&& dataTable)
+    {
+        if (auto dataIt = dataTable.find(static_cast<uint64_t>(sceneRef.id()), frameIndex); dataIt != dataTable.end()) {
+            auto& [_, data] = *dataIt;
+            auto stagingRef = std::get<1>(data);
+            // staging is persistently mapped, so unmap only flushes non-coherent memory
+            stagingRef.template as<gfx::Buffer>().unmap();
+        }
+    }
+
     void operator()()
     {
         auto& device = system->getDevice().as<gfx::Device>();
         auto& submissionManager = device.queueSubmissionManager();
         auto frameIndex = submissionManager.currentSubmissionIndex();
+
+        // staging data is updated each frame, even if commands are already recorded
+        flushStaging(frameIndex, system->perDrawData());
+        flushStaging(frameIndex, system->perBatchData());
 
         auto submissionRef = submissionManager.getSubmission(
           multithreading::Purpose::Transfer, gfx::CommandPoolFlagBits{}, gfx::default_transfer_submission_priority_v);
@@ -106,6 +157,9 @@ struct TransferPrerecordJob
                          system->nonIndexedDrawBatchBuffers());
             copyCommands(
               frameIndex, commandListRecorder, system->indexedDrawBatchStagings(), system->indexedDrawBatchBuffers());
+
+            copyData(frameIndex, commandListRecorder, system->perDrawData());
+            copyData(frameIndex, commandListRecorder, system->perBatchData());
 
             commandListRecorder.end();
             commandListRecorder.finish();
@@ -571,6 +625,9 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
           alignUp(sizeof(shaders::MeshPassPerBatchData), device.limits().minStorageBufferOffsetAlignment);
 
         if (!perDrawStagingRef.valid() || perDrawStaging.size() < currentFrameCommandCount_ * perBatchDataSize) {
+            // recorded transfer commands refer to the old buffers
+            submissionResetRequired = true;
+
             perDrawStagingRef = device.createBuffer(
               gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE,
                                                 gfx::GpuMemoryAllocationFlags::PERSISTENT_MAPPED_MEMORY },
@@ -605,6 +662,9 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
                                         currentFrameCommandCount_ * device.limits().minStorageBufferOffsetAlignment;
 
         if (!perBatchStagingRef.valid() || perBatchStaging.size() < perBatchDataRequiredSize) {
+            // recorded transfer commands refer to the old buffers
+            submissionResetRequired = true;
+
             perBatchStagingRef = device.createBuffer(
               gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::HOST_ACCESS_SEQUENTIAL_WRITE,
                                                 gfx::GpuMemoryAllocationFlags::PERSISTENT_MAPPED_MEMORY },
