@@ -296,6 +296,31 @@ struct MeshRenderPrerecordJob
         }
 
         // record indexed draw
+        auto& indexedDrawBatchStagings = system->indexedDrawBatchStagings();
+        auto& indexedDrawBatchBuffers = system->indexedDrawBatchBuffers();
+        assert(indexedDrawBatchStagings.size() == indexedDrawBatchBuffers.size());
+
+        auto indexedBatchStagingIt = indexedDrawBatchStagings.begin();
+        auto indexedBatchBufferIt = indexedDrawBatchBuffers.begin();
+
+        while (indexedBatchStagingIt != indexedDrawBatchStagings.end() &&
+               indexedBatchBufferIt != indexedDrawBatchBuffers.end()) {
+            auto& [stagingKey, commands] = *indexedBatchStagingIt;
+            auto [drawSceneId, drawPassId, pipelineId, drawFrameIndex] = stagingKey;
+
+            if (drawSceneId != sceneId || drawPassId != passId || drawFrameIndex != frameIndex) {
+                continue;
+            }
+
+            auto pipelineRef = gfxInstance->getResourceById(core::ResourceId{ pipelineId });
+
+            commandListRecorder.bindPipeline(pipelineRef);
+            
+            // TODO::
+
+            indexedBatchStagingIt++;
+            indexedBatchBufferIt++;
+        }
 
         commandListRecorder.endRenderPass();
 
