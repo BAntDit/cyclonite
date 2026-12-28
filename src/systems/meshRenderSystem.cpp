@@ -1,8 +1,8 @@
 
 #include "meshRenderSystem.h"
+#include "gfx/instance.h"
 #include "gfx/queueSubmissionRecorder.h"
 #include "gfx/renderPassBuilder.h"
-#include "gfx/instance.h"
 #include <algorithm>
 
 namespace cyclonite::systems {
@@ -191,15 +191,155 @@ struct TransferCompletionPrerecordJob
     }
 };
 
-struct DepthPrePassPrerecordJob
+struct MeshRenderPrerecordJob
 {
+    gfx::Instance* gfxInstance;
     MeshRenderSystem* system;
     core::ResourceSharedRef sceneRef;
 
+    void passPrerecord(gfx::CommandListRecorder& commandListRecorder, uint64_t frameIndex, uint64_t passId)
+    {
+        auto sceneId = static_cast<uint64_t>(sceneRef.id());
+
+        // auto batchRecorder = submissionRecorder.addBatch("depth-pre-pass");
+        // auto commandListRecorder = batchRecorder.addCommandList();
+
+        commandListRecorder.begin(gfx::CommandListUsageFlagBits{});
+
+        auto constantBufferRef = system->getPassConstantBuffer(sceneRef);
+
+        commandListRecorder.acquireResourceForGraphics(
+          gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+          gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
+                                      gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
+          gfx::AccessFlagBits{},
+          gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+          constantBufferRef);
+
+        auto& perDrawData = system->perDrawData();
+        auto currentPerDrawDataIt = perDrawData.find(sceneId, frameIndex);
+        assert(currentPerDrawDataIt != perDrawData.end());
+
+        {
+            auto& [_, currentPerDrawData] = *currentPerDrawDataIt;
+            auto& [offset, stagingRef, bufferRef] = currentPerDrawData;
+
+            commandListRecorder.acquireResourceForGraphics(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
+                                          gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
+              gfx::AccessFlagBits{},
+              gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+              bufferRef);
+        }
+
+        auto& perBatchData = system->perBatchData();
+        auto currentPerBatchDataIt = perBatchData.find(sceneId, frameIndex);
+        assert(currentPerBatchDataIt != perBatchData.end());
+
+        {
+            auto& [_, currentPerBatchData] = *currentPerBatchDataIt;
+            auto& [offset, stagingRef, bufferRef] = currentPerBatchData;
+
+            commandListRecorder.acquireResourceForGraphics(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
+                                          gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
+              gfx::AccessFlagBits{},
+              gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+              bufferRef);
+        }
+
+        commandListRecorder.beginRenderPass(system->depthPrePass());
+
+        // record non-indexed draws
+        auto& nonIndexedDrawBatchStagings = system->nonIndexedDrawBatchStagings();
+        auto& nonIndexedDrawBatchBuffers = system->nonIndexedDrawBatchBuffers();
+        assert(nonIndexedDrawBatchStagings.size() == nonIndexedDrawBatchBuffers.size());
+
+        auto nonIndexedBatchStagingIt = nonIndexedDrawBatchStagings.begin();
+        auto nonIndexedBatchBufferIt = nonIndexedDrawBatchBuffers.begin();
+
+        while (nonIndexedBatchStagingIt != nonIndexedDrawBatchStagings.end() &&
+               nonIndexedBatchBufferIt != nonIndexedDrawBatchBuffers.end()) {
+            auto& [stagingKey, commands] = *nonIndexedBatchStagingIt;
+            auto [drawSceneId, drawPassId, pipelineId, drawFrameIndex] = stagingKey;
+
+            if (drawSceneId != sceneId || drawPassId != passId || drawFrameIndex != frameIndex) {
+                continue;
+            }
+
+            auto pipelineRef = gfxInstance->getResourceById(core::ResourceId{ pipelineId });
+
+            commandListRecorder.bindPipeline(pipelineRef);
+
+            auto& pipeline = pipelineRef.as<gfx::Pipeline>();
+            auto bindingSchemaRef = pipeline.bindingSchema();
+
+            auto passDescriptorSet = system->getPassDescriptorSet(sceneRef);
+
+            commandListRecorder.bindDescriptorSet(
+              gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, passDescriptorSet);
+
+            auto const& perDrawDescriptorSet =
+              system->getPerDrawDescriptorSet(sceneId, passId, pipelineId, frameIndex, false);
+
+            commandListRecorder.bindDescriptorSet(
+              gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
+
+            auto& [multidrawBufferKey, commandsBufferRef] = *nonIndexedBatchBufferIt;
+
+            commandListRecorder.drawIndirect(commandsBufferRef, 0, commands.commandCount());
+
+            nonIndexedBatchStagingIt++;
+            nonIndexedBatchBufferIt++;
+        }
+
+        // record indexed draw
+
+        commandListRecorder.endRenderPass();
+
+        {
+            auto& [_, currentPerBatchData] = *currentPerBatchDataIt;
+            auto& [offset, stagingRef, bufferRef] = currentPerBatchData;
+
+            commandListRecorder.releaseResourceToTransfer(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
+                                          gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+              gfx::AccessFlagBits{},
+              bufferRef);
+        }
+
+        {
+            auto& [_, currentPerDrawData] = *currentPerDrawDataIt;
+            auto& [offset, stagingRef, bufferRef] = currentPerDrawData;
+
+            commandListRecorder.releaseResourceToTransfer(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
+                                          gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+              gfx::AccessFlagBits{},
+              bufferRef);
+        }
+
+        commandListRecorder.releaseResourceToTransfer(
+          gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
+                                      gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
+          gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
+          gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+          gfx::AccessFlagBits{},
+          constantBufferRef);
+
+        commandListRecorder.end();
+
+        // batchRecorder.finish();
+    }
+
     void operator()()
     {
-        auto& gfxInstance = system->getGfxInstance().as<gfx::Instance>();
-
         auto& device = system->getDevice().as<gfx::Device>();
         auto& submissionManager = device.queueSubmissionManager();
 
@@ -235,7 +375,7 @@ struct DepthPrePassPrerecordJob
                     auto& [stagingKey, commands] = *nonIndexedBatchStagingIt;
                     auto [sceneId, passId, pipelineId, frameIndex] = stagingKey;
 
-                    auto pipelineRef = gfxInstance.getResourceById(core::ResourceId{ pipelineId });
+                    auto pipelineRef = gfxInstance->getResourceById(core::ResourceId{ pipelineId });
 
                     commandListRecorder.bindPipeline(pipelineRef);
 
@@ -353,7 +493,7 @@ auto MeshRenderSystem::getPassConstantBuffer(core::ResourceSharedRef const& scen
 
     auto frameIndex = submissionManager.currentSubmissionIndex();
     auto sceneId = static_cast<uint64_t>(sceneRef.id());
-    // depth pre pass and gBuffer uses the same descriptor set
+    // depth pre pass and gBuffer uses the same per-pass constants
     auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
 
     if (auto it = passConstantBuffers_.find(passId, sceneId, frameIndex); it != passConstantBuffers_.end()) {
@@ -419,24 +559,16 @@ auto MeshRenderSystem::getPassDescriptorSet(core::ResourceSharedRef const& scene
     return descriptorSetRef;
 }
 
-auto MeshRenderSystem::getPerDrawDescriptorSet(core::ResourceSharedRef const& sceneRef,
-                                               core::ResourceSharedRef const& passRef,
-                                               core::ResourceSharedRef const& pipelineRef,
+auto MeshRenderSystem::getPerDrawDescriptorSet(uint64_t sceneId,
+                                               uint64_t passId,
+                                               uint64_t pipelineId,
+                                               uint64_t frameIndex,
                                                bool isIndexed) const -> core::ResourceSharedRef const&
 {
-    auto& device = deviceRef_.as<gfx::Device>();
-    auto& submissionManager = device.queueSubmissionManager();
-
-    auto frameIndex = submissionManager.currentSubmissionIndex();
-    auto sceneId = static_cast<uint64_t>(sceneRef.id());
-    auto passId = static_cast<uint64_t>(passRef.id());
-    auto pipelineId = static_cast<uint64_t>(pipelineRef.id());
-
     auto it = perDrawDescriptorSets_.find(passId, sceneId, pipelineId, frameIndex, isIndexed);
     assert(it != perDrawDescriptorSets_.end());
 
     auto const& [k, v] = *it;
-
     return v;
 }
 
@@ -871,13 +1003,36 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
     }
 }
 
-void MeshRenderSystem::init(core::ResourceSharedRef const& gfxInstance,
-                            core::ResourceSharedRef const& deviceRef,
+auto MeshRenderSystem::validatePassConstantsBuffer(uint64_t sceneId, uint64_t frameIndex) -> bool
+{
+    bool submissionResetRequired = false;
+    // depth pre pass and gBuffer uses the same per-pass constants
+    auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
+
+    auto it = passConstantBuffers_.find(passId, sceneId, frameIndex);
+    if (it == passConstantBuffers_.end()) {
+        auto& device = deviceRef_.as<gfx::Device>();
+
+        auto bufferNewRef = core::ResourceSharedRef{ device.createBuffer(
+          gfx::GpuMemoryAllocationFlagBits{ gfx::GpuMemoryAllocationFlags::DEDICATED_MEMORY },
+          gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::UNIFORM_BUFFER, gfx::BufferUsageFlags::TRANSFER_DST },
+          sizeof(shaders::MeshPassConstants)) };
+
+        [[maybe_unused]] auto [_, success] = passConstantBuffers_.add(bufferNewRef, passId, sceneId, frameIndex);
+        assert(success);
+
+        // new buffer => new buffer barrier => submissionResetRequired = true;
+        submissionResetRequired = true;
+    }
+
+    return submissionResetRequired;
+}
+
+void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
                             ExecutionContext& executionContext,
                             std::string_view depthPrePassName,
                             std::string_view gBufferPassName)
 {
-    gfxInstanceRef_ = gfxInstance;
     deviceRef_ = deviceRef;
 
     auto& device = deviceRef_.as<gfx::Device>();

@@ -26,8 +26,7 @@ class MeshRenderSystem : public SystemBase
 public:
     MeshRenderSystem() = default;
 
-    void init(core::ResourceSharedRef const& gfxInstance,
-              core::ResourceSharedRef const& deviceRef,
+    void init(core::ResourceSharedRef const& deviceRef,
               ExecutionContext& executionContext,
               std::string_view depthPrePassName,
               std::string_view gBufferPassName);
@@ -39,8 +38,6 @@ public:
              ExecutionContext& executionContext) -> std::future<void>;
 
     [[nodiscard]] auto getDevice() const -> core::ResourceSharedRef { return deviceRef_; }
-
-    [[nodiscard]] auto getGfxInstance() const -> core::ResourceSharedRef { return gfxInstanceRef_; }
 
     [[nodiscard]] auto getPassConstantStaging(core::ResourceSharedRef const& sceneRef)
       -> std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>;
@@ -66,9 +63,10 @@ public:
 
     [[nodiscard]] auto getPassDescriptorSet(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef;
 
-    [[nodiscard]] auto getPerDrawDescriptorSet(core::ResourceSharedRef const& sceneRef,
-                                               core::ResourceSharedRef const& passRef,
-                                               core::ResourceSharedRef const& pipelineRef,
+    [[nodiscard]] auto getPerDrawDescriptorSet(uint64_t sceneId,
+                                               uint64_t passId,
+                                               uint64_t pipelineId,
+                                               uint64_t frameIndex,
                                                bool isIndexed) const -> core::ResourceSharedRef const&;
 
 private:
@@ -83,6 +81,8 @@ private:
                        uint64_t passId,
                        uint64_t sceneId,
                        uint64_t frameIndex) -> bool;
+
+    auto validatePassConstantsBuffer(uint64_t sceneId, uint64_t frameIndex) -> bool;
 
     auto validateBatches(uint64_t sceneId, uint64_t frameIndex) -> bool;
 
@@ -99,7 +99,6 @@ private:
     static constexpr size_t max_draw_command_per_buffer_v = 16 * 1024;
     static constexpr uint32_t initial_draw_command_count_v = 64;
 
-    core::ResourceSharedRef gfxInstanceRef_;
     core::ResourceSharedRef deviceRef_;
 
     core::ResourceSharedRef depthPrePassRef_;
@@ -224,6 +223,8 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         auto& sceneRef = executionContext.sceneRef;
         auto& ecs = root.getSceneEntities(sceneRef);
+
+        isSubmissionResetRequired_ |= validatePassConstantsBuffer(sceneId, frameIndex);
 
         auto meshView = ecs.template getView<components::Mesh>();
 
