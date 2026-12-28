@@ -180,6 +180,7 @@ private:
     core::StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
       nonIndexedDrawBatchBufferStagings_;
 
+    // !!! TODO:: adds index buffer id to for the indexed batch state
     core::
       StaticHashTable<gfx::DrawIndexedIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
         indexedDrawBatchBufferStagings_;

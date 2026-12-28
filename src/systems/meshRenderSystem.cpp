@@ -315,7 +315,7 @@ struct MeshRenderPrerecordJob
             auto pipelineRef = gfxInstance->getResourceById(core::ResourceId{ pipelineId });
 
             commandListRecorder.bindPipeline(pipelineRef);
-            
+
             // TODO::
 
             indexedBatchStagingIt++;
