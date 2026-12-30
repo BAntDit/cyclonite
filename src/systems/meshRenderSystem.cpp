@@ -557,7 +557,7 @@ auto MeshRenderSystem::getPassConstantStaging(core::ResourceSharedRef const& sce
     // depth pre pass and gBuffer uses the same descriptor set
     auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
 
-    if (auto it = passConstantStagings_.find(passId, sceneId, frameIndex); it != passConstantStagings_.end()) {
+    if (auto it = passConstantStagings_->find(passId, sceneId, frameIndex); it != passConstantStagings_->end()) {
         auto const& [_, pair] = *it;
         bufferRef = pair.first;
         staging = pair.second;
@@ -573,7 +573,7 @@ auto MeshRenderSystem::getPassConstantStaging(core::ResourceSharedRef const& sce
         staging = reinterpret_cast<shaders::MeshPassConstants*>(buffer.map());
 
         [[maybe_unused]] auto [itNew, success] =
-          passConstantStagings_.add(std::make_pair(bufferRef, staging), passId, sceneId, frameIndex);
+          passConstantStagings_->add(std::make_pair(bufferRef, staging), passId, sceneId, frameIndex);
         assert(success);
     }
 
@@ -592,7 +592,7 @@ auto MeshRenderSystem::getPassConstantBuffer(core::ResourceSharedRef const& scen
     // depth pre pass and gBuffer uses the same per-pass constants
     auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
 
-    if (auto it = passConstantBuffers_.find(passId, sceneId, frameIndex); it != passConstantBuffers_.end()) {
+    if (auto it = passConstantBuffers_->find(passId, sceneId, frameIndex); it != passConstantBuffers_->end()) {
         auto const& [_, ds] = *it;
         result = ds;
     } else {
@@ -603,7 +603,7 @@ auto MeshRenderSystem::getPassConstantBuffer(core::ResourceSharedRef const& scen
 
         result = core::ResourceSharedRef{ std::move(bufferNewRef) };
 
-        [[maybe_unused]] auto [itNew, success] = passConstantBuffers_.add(result, passId, sceneId, frameIndex);
+        [[maybe_unused]] auto [itNew, success] = passConstantBuffers_->add(result, passId, sceneId, frameIndex);
         assert(success);
     }
 
@@ -622,9 +622,9 @@ auto MeshRenderSystem::getPassDescriptorSet(core::ResourceSharedRef const& scene
     // depth pre pass and gBuffer uses the same descriptor set
     auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
 
-    auto descriptorSetIt = passDescriptorSets_.find(passId, sceneId, frameIndex);
+    auto descriptorSetIt = passDescriptorSets_->find(passId, sceneId, frameIndex);
 
-    if (descriptorSetIt == passDescriptorSets_.end()) {
+    if (descriptorSetIt == passDescriptorSets_->end()) {
         auto constantBufferRef = getPassConstantBuffer(sceneRef);
 
         descriptorSetRef = device.allocateDescriptorSetBySchema(
@@ -645,7 +645,8 @@ auto MeshRenderSystem::getPassDescriptorSet(core::ResourceSharedRef const& scene
 
         descriptorSet.update(std::span{ &descriptorWriteData, 1 });
 
-        [[maybe_unused]] auto [itNew, success] = passDescriptorSets_.add(descriptorSetRef, passId, sceneId, frameIndex);
+        [[maybe_unused]] auto [itNew, success] =
+          passDescriptorSets_->add(descriptorSetRef, passId, sceneId, frameIndex);
         assert(success);
     } else {
         auto const& [_, ds] = *descriptorSetIt;
@@ -661,8 +662,8 @@ auto MeshRenderSystem::getPerDrawDescriptorSet(uint64_t sceneId,
                                                uint64_t frameIndex,
                                                bool isIndexed) const -> core::ResourceSharedRef const&
 {
-    auto it = perDrawDescriptorSets_.find(passId, sceneId, pipelineId, frameIndex, isIndexed);
-    assert(it != perDrawDescriptorSets_.end());
+    auto it = perDrawDescriptorSets_->find(passId, sceneId, pipelineId, frameIndex, isIndexed);
+    assert(it != perDrawDescriptorSets_->end());
 
     auto const& [k, v] = *it;
     return v;
@@ -678,14 +679,14 @@ auto MeshRenderSystem::resetPrevFrameDrawCommands(core::ResourceSharedRef const&
         auto frameIndex = submissionManager.currentSubmissionIndex();
         auto sceneId = static_cast<uint64_t>(sceneRef.id());
 
-        for (auto& [k, v] : nonIndexedDrawBatchBufferStagings_) {
+        for (auto& [k, v] : *nonIndexedDrawBatchBufferStagings_) {
             auto [s, _0, _1, fi] = k;
             if (s == sceneId && fi == frameIndex) {
                 v.reset();
             }
         }
 
-        for (auto& [k, v] : indexedDrawBatchBufferStagings_) {
+        for (auto& [k, v] : *indexedDrawBatchBufferStagings_) {
             auto [s, _0, _1, ib, fi] = k;
             if (s == sceneId && fi == frameIndex) {
                 v.reset();
@@ -714,11 +715,11 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
     auto pipelineId = static_cast<uint64_t>(technique.pipelineRef.id());
 
     if (!isIndexed) {
-        auto batchIt = nonIndexedDrawBatchBufferStagings_.find(sceneId, passId, pipelineId, frameIndex);
+        auto batchIt = nonIndexedDrawBatchBufferStagings_->find(sceneId, passId, pipelineId, frameIndex);
 
-        if (batchIt == nonIndexedDrawBatchBufferStagings_.end()) { // new batch
+        if (batchIt == nonIndexedDrawBatchBufferStagings_->end()) { // new batch
             submissionResetRequired = true;
-            auto [newIt, success] = nonIndexedDrawBatchBufferStagings_.add(
+            auto [newIt, success] = nonIndexedDrawBatchBufferStagings_->add(
               gfx::DrawIndirectCommands{ deviceRef_, 1 }, sceneId, passId, pipelineId, frameIndex);
             if (!success) {
                 assert(false);
@@ -738,17 +739,17 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
         }
     } else {
         auto indexBufferId = static_cast<uint64_t>(geometry.indexBuffer().id());
-        auto batchIt = indexedDrawBatchBufferStagings_.find(sceneId, passId, pipelineId, indexBufferId, frameIndex);
+        auto batchIt = indexedDrawBatchBufferStagings_->find(sceneId, passId, pipelineId, indexBufferId, frameIndex);
 
-        if (batchIt == indexedDrawBatchBufferStagings_.end()) {
+        if (batchIt == indexedDrawBatchBufferStagings_->end()) {
             submissionResetRequired = true;
             auto [newIt, success] =
-              indexedDrawBatchBufferStagings_.add(gfx::DrawIndexedIndirectCommands{ deviceRef_, 1 },
-                                                  sceneId,
-                                                  passId,
-                                                  pipelineId,
-                                                  indexBufferId,
-                                                  frameIndex);
+              indexedDrawBatchBufferStagings_->add(gfx::DrawIndexedIndirectCommands{ deviceRef_, 1 },
+                                                   sceneId,
+                                                   passId,
+                                                   pipelineId,
+                                                   indexBufferId,
+                                                   frameIndex);
             if (!success) {
                 assert(false);
                 return submissionResetRequired;
@@ -885,14 +886,14 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
     auto& device = deviceRef_.as<gfx::Device>();
 
     submissionResetRequired |= drawBatchValidation<false>(
-      device, nonIndexedDrawBatchBufferStagings_, nonIndexedDrawBatchBuffers_, sceneId, frameIndex);
-    submissionResetRequired |=
-      drawBatchValidation<true>(device, indexedDrawBatchBufferStagings_, indexedDrawBatchBuffers_, sceneId, frameIndex);
+      device, *nonIndexedDrawBatchBufferStagings_, *nonIndexedDrawBatchBuffers_, sceneId, frameIndex);
+    submissionResetRequired |= drawBatchValidation<true>(
+      device, *indexedDrawBatchBufferStagings_, *indexedDrawBatchBuffers_, sceneId, frameIndex);
 
     {
-        auto perDrawDataIt = perDrawData_.find(sceneId, frameIndex);
-        if (perDrawDataIt == perDrawData_.end()) {
-            auto [newIt, success] = perDrawData_.add(
+        auto perDrawDataIt = perDrawData_->find(sceneId, frameIndex);
+        if (perDrawDataIt == perDrawData_->end()) {
+            auto [newIt, success] = perDrawData_->add(
               std::make_tuple(size_t{ 0 }, core::ResourceSharedRef{}, core::ResourceSharedRef{}), sceneId, frameIndex);
             assert(success);
             perDrawDataIt = newIt;
@@ -926,9 +927,9 @@ auto MeshRenderSystem::validateBatches(uint64_t sceneId, uint64_t frameIndex) ->
     }
 
     {
-        auto perBatchIt = perBatchData_.find(sceneId, frameIndex);
-        if (perBatchIt == perBatchData_.end()) {
-            auto [newIt, success] = perBatchData_.add(
+        auto perBatchIt = perBatchData_->find(sceneId, frameIndex);
+        if (perBatchIt == perBatchData_->end()) {
+            auto [newIt, success] = perBatchData_->add(
               std::make_tuple(size_t{ 0 }, core::ResourceSharedRef{}, core::ResourceSharedRef{}), sceneId, frameIndex);
             assert(success);
             perBatchIt = newIt;
@@ -975,18 +976,18 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
     auto& device = deviceRef_.as<gfx::Device>();
 
     // per draw constants allocation (for all commands of this draw)
-    auto perDrawConstantsIt = perDrawData_.find(sceneId, frameIndex);
+    auto perDrawConstantsIt = perDrawData_->find(sceneId, frameIndex);
 
     // had to be created in the validateBatches()
-    assert(perDrawConstantsIt != perDrawData_.end());
+    assert(perDrawConstantsIt != perDrawData_->end());
     auto& [perDrawConstantsKey, perDrawConstants] = *perDrawConstantsIt;
     auto& [nextDrawOffset, drawDataStagingRef, drawDataBufferRef] = perDrawConstants;
 
     // instances data (for all commands of all draws)
-    auto instancesDataIt = perBatchData_.find(sceneId, frameIndex);
+    auto instancesDataIt = perBatchData_->find(sceneId, frameIndex);
 
     // had to be created in the validateBatches()
-    assert(instancesDataIt != perBatchData_.end());
+    assert(instancesDataIt != perBatchData_->end());
     auto& [instancesDataKey, instancesData] = *instancesDataIt;
     auto& [nextBatchOffset, instancesStagingRef, instancesBufferRef] = instancesData;
     auto& instancesStaging = instancesStagingRef.template as<gfx::Buffer>();
@@ -1011,8 +1012,8 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
         if (isIndexed) {
             auto indexBufferId = static_cast<uint64_t>(geometry.indexBuffer().id());
             auto drawCommandsSetIt =
-              indexedDrawBatchBufferStagings_.find(sceneId, passId, pipelineId, indexBufferId, frameIndex);
-            assert(drawCommandsSetIt != indexedDrawBatchBufferStagings_.end());
+              indexedDrawBatchBufferStagings_->find(sceneId, passId, pipelineId, indexBufferId, frameIndex);
+            assert(drawCommandsSetIt != indexedDrawBatchBufferStagings_->end());
 
             auto firstIndex = geometry.firstIndex();
             auto indexCount = geometry.indexCount();
@@ -1023,8 +1024,8 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
             assert(commandIndex != std::numeric_limits<size_t>::max());
             commandInstanceCount = std::as_const(drawCommandsSet).instanceCount(commandIndex);
         } else {
-            auto drawCommandsSetIt = nonIndexedDrawBatchBufferStagings_.find(sceneId, passId, pipelineId, frameIndex);
-            assert(drawCommandsSetIt != nonIndexedDrawBatchBufferStagings_.end());
+            auto drawCommandsSetIt = nonIndexedDrawBatchBufferStagings_->find(sceneId, passId, pipelineId, frameIndex);
+            assert(drawCommandsSetIt != nonIndexedDrawBatchBufferStagings_->end());
 
             auto vertexCount = geometry.vertexCount();
 
@@ -1036,15 +1037,15 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
         }
 
         // descriptor set for command set (draw):
-        auto descriptorSetIt = perDrawDescriptorSets_.find(passId, sceneId, pipelineId, frameIndex, isIndexed);
+        auto descriptorSetIt = perDrawDescriptorSets_->find(passId, sceneId, pipelineId, frameIndex, isIndexed);
 
-        if (descriptorSetIt == perDrawDescriptorSets_.end()) {
+        if (descriptorSetIt == perDrawDescriptorSets_->end()) {
             auto bindingSchemaRef = pipeline.bindingSchema();
             auto descriptorSetRef = core::ResourceSharedRef{ device.allocateDescriptorSetBySchema(
               bindingSchemaRef, metrix::value_cast(gfx::DescriptorSpace::PER_DRAW_STATIC), false) };
 
             auto [newIt, success] =
-              perDrawDescriptorSets_.add(descriptorSetRef, passId, sceneId, pipelineId, frameIndex, isIndexed);
+              perDrawDescriptorSets_->add(descriptorSetRef, passId, sceneId, pipelineId, frameIndex, isIndexed);
             assert(success);
 
             descriptorSetIt = newIt;
@@ -1052,8 +1053,8 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
 
         // command set (draw) constants:
         auto& [dsKey, perDrawDescriptorSetRef] = *descriptorSetIt;
-        auto drawConstantsOffsetIt = perDrawDataOffsets_.find(static_cast<uint64_t>(perDrawDescriptorSetRef.id()));
-        if (drawConstantsOffsetIt == perDrawDataOffsets_.end()) { // on new draw
+        auto drawConstantsOffsetIt = perDrawDataOffsets_->find(static_cast<uint64_t>(perDrawDescriptorSetRef.id()));
+        if (drawConstantsOffsetIt == perDrawDataOffsets_->end()) { // on new draw
             auto& staging = drawDataStagingRef.as<gfx::Buffer>();
             auto stagingSize = staging.size();
             auto perDrawDataSize = commandCount * sizeof(shaders::MeshPassPerBatchData);
@@ -1062,8 +1063,8 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
             // big enough buffer must be allocated in the validateBatches()
             assert((nextDrawOffset + perDrawDataRequiredSize) <= stagingSize);
 
-            auto [newIt, success] = perDrawDataOffsets_.add(std::pair{ nextDrawOffset, perDrawDataSize },
-                                                            static_cast<uint64_t>(perDrawDescriptorSetRef.id()));
+            auto [newIt, success] = perDrawDataOffsets_->add(std::pair{ nextDrawOffset, perDrawDataSize },
+                                                             static_cast<uint64_t>(perDrawDescriptorSetRef.id()));
             assert(success);
 
             // buffers are not reallocated after the validateBatches(),
@@ -1088,8 +1089,8 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
         }
 
         auto perBatchOffsetsIt =
-          perBatchDataOffsets_.find(static_cast<uint64_t>(perDrawDescriptorSetRef.id()), commandIndex);
-        if (perBatchOffsetsIt == perBatchDataOffsets_.end()) {
+          perBatchDataOffsets_->find(static_cast<uint64_t>(perDrawDescriptorSetRef.id()), commandIndex);
+        if (perBatchOffsetsIt == perBatchDataOffsets_->end()) {
             // if new command in draw
             // allocate space for transforms of all instances of the command
             auto transformsSize = alignUp(commandInstanceCount * sizeof(shaders::Transform),
@@ -1098,9 +1099,9 @@ void MeshRenderSystem::handlePerDrawData(components::Mesh const& mesh,
             // big enough buffer must be allocated in the validateBatches()
             assert((nextBatchOffset + transformsSize) <= instancesStaging.size());
 
-            auto [newIt, success] = perBatchDataOffsets_.add(std::make_pair(nextBatchOffset, nextBatchOffset),
-                                                             static_cast<uint64_t>(perDrawDescriptorSetRef.id()),
-                                                             commandIndex);
+            auto [newIt, success] = perBatchDataOffsets_->add(std::make_pair(nextBatchOffset, nextBatchOffset),
+                                                              static_cast<uint64_t>(perDrawDescriptorSetRef.id()),
+                                                              commandIndex);
             assert(success);
 
             perBatchOffsetsIt = newIt;
@@ -1158,8 +1159,8 @@ auto MeshRenderSystem::validatePassConstantsBuffer(uint64_t sceneId, uint64_t fr
     // depth pre pass and gBuffer uses the same per-pass constants
     auto passId = static_cast<uint64_t>(depthPrePassRef_.id());
 
-    auto it = passConstantBuffers_.find(passId, sceneId, frameIndex);
-    if (it == passConstantBuffers_.end()) {
+    auto it = passConstantBuffers_->find(passId, sceneId, frameIndex);
+    if (it == passConstantBuffers_->end()) {
         auto& device = deviceRef_.as<gfx::Device>();
 
         auto bufferNewRef = core::ResourceSharedRef{ device.createBuffer(
@@ -1167,7 +1168,7 @@ auto MeshRenderSystem::validatePassConstantsBuffer(uint64_t sceneId, uint64_t fr
           gfx::BufferUsageFlagBits{ gfx::BufferUsageFlags::UNIFORM_BUFFER, gfx::BufferUsageFlags::TRANSFER_DST },
           sizeof(shaders::MeshPassConstants)) };
 
-        [[maybe_unused]] auto [_, success] = passConstantBuffers_.add(bufferNewRef, passId, sceneId, frameIndex);
+        [[maybe_unused]] auto [_, success] = passConstantBuffers_->add(bufferNewRef, passId, sceneId, frameIndex);
         assert(success);
 
         // new buffer => new buffer barrier => submissionResetRequired = true;
@@ -1202,6 +1203,19 @@ void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
                                               bindingFlags } };
 
     commonBindingSchemaRef_ = device.getOrCreatePipelineBindingSchema(bindings, std::span<gfx::PushConstantRange>{});
+
+    perBatchData_ = std::make_unique<decltype(perBatchData_)::element_type>();
+    perDrawData_ = std::make_unique<decltype(perDrawData_)::element_type>();
+    passDescriptorSets_ = std::make_unique<decltype(passDescriptorSets_)::element_type>();
+    passConstantBuffers_ = std::make_unique<decltype(passConstantBuffers_)::element_type>();
+    passConstantStagings_ = std::make_unique<decltype(passConstantStagings_)::element_type>();
+    perDrawDescriptorSets_ = std::make_unique<decltype(perDrawDescriptorSets_)::element_type>();
+    perDrawDataOffsets_ = std::make_unique<decltype(perDrawDataOffsets_)::element_type>();
+    perBatchDataOffsets_ = std::make_unique<decltype(perBatchDataOffsets_)::element_type>();
+    nonIndexedDrawBatchBufferStagings_ = std::make_unique<decltype(nonIndexedDrawBatchBufferStagings_)::element_type>();
+    indexedDrawBatchBufferStagings_ = std::make_unique<decltype(indexedDrawBatchBufferStagings_)::element_type>();
+    nonIndexedDrawBatchBuffers_ = std::make_unique<decltype(nonIndexedDrawBatchBuffers_)::element_type>();
+    indexedDrawBatchBuffers_ = std::make_unique<decltype(indexedDrawBatchBuffers_)::element_type>();
 
     indexedBufferInGraphicsQueue_ =
       std::make_unique<core::StaticHashTable<core::ResourceSharedRef, max_index_buffers_count_v, uint64_t>>();

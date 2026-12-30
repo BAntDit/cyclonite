@@ -19,6 +19,8 @@
 #include "shaders/meshPassPerBatchData.hlsli"
 #include "systemBase.h"
 #include <glm/gtc/matrix_access.hpp>
+#include <memory>
+#include <utility>
 
 namespace cyclonite::systems {
 class MeshRenderSystem : public SystemBase
@@ -48,14 +50,23 @@ public:
 
     [[nodiscard]] auto nonIndexedDrawBatchStagings() const -> decltype(auto)
     {
-        return (nonIndexedDrawBatchBufferStagings_);
+        return std::as_const(*nonIndexedDrawBatchBufferStagings_);
     }
 
-    [[nodiscard]] auto nonIndexedDrawBatchBuffers() const -> decltype(auto) { return (nonIndexedDrawBatchBuffers_); }
+    [[nodiscard]] auto nonIndexedDrawBatchBuffers() const -> decltype(auto)
+    {
+        return std::as_const(*nonIndexedDrawBatchBuffers_);
+    }
 
-    [[nodiscard]] auto indexedDrawBatchStagings() const -> decltype(auto) { return (indexedDrawBatchBufferStagings_); }
+    [[nodiscard]] auto indexedDrawBatchStagings() const -> decltype(auto)
+    {
+        return std::as_const(*indexedDrawBatchBufferStagings_);
+    }
 
-    [[nodiscard]] auto indexedDrawBatchBuffers() const -> decltype(auto) { return (indexedDrawBatchBuffers_); }
+    [[nodiscard]] auto indexedDrawBatchBuffers() const -> decltype(auto)
+    {
+        return std::as_const(*indexedDrawBatchBuffers_);
+    }
 
     [[nodiscard]] auto indexedBufferInGraphicsQueue() const -> decltype(auto)
     {
@@ -64,9 +75,9 @@ public:
 
     [[nodiscard]] auto indexedBufferInGraphicsQueue() -> decltype(auto) { return (indexedBufferInGraphicsQueue_); }
 
-    [[nodiscard]] auto perDrawData() const -> decltype(auto) { return (perDrawData_); }
+    [[nodiscard]] auto perDrawData() const -> decltype(auto) { return std::as_const(*perDrawData_); }
 
-    [[nodiscard]] auto perBatchData() const -> decltype(auto) { return (perBatchData_); }
+    [[nodiscard]] auto perBatchData() const -> decltype(auto) { return std::as_const(*perBatchData_); }
 
     [[nodiscard]] auto getPassDescriptorSet(core::ResourceSharedRef const& sceneRef) -> core::ResourceSharedRef;
 
@@ -122,36 +133,38 @@ private:
     // write offset
     // instanced data staging
     // instanced data buffer
-    core::StaticHashTable<std::tuple<size_t, core::ResourceSharedRef, core::ResourceSharedRef>,
-                          max_pass_constants_count_v,
-                          uint64_t,
-                          uint64_t>
+    std::unique_ptr<core::StaticHashTable<std::tuple<size_t, core::ResourceSharedRef, core::ResourceSharedRef>,
+                                          max_pass_constants_count_v,
+                                          uint64_t,
+                                          uint64_t>>
       perBatchData_;
 
-    core::StaticHashTable<std::tuple<size_t, core::ResourceSharedRef, core::ResourceSharedRef>,
-                          max_pass_constants_count_v,
-                          uint64_t,
-                          uint64_t>
+    std::unique_ptr<core::StaticHashTable<std::tuple<size_t, core::ResourceSharedRef, core::ResourceSharedRef>,
+                                          max_pass_constants_count_v,
+                                          uint64_t,
+                                          uint64_t>>
       perDrawData_;
 
     // key::
     // pass id
     // scene id
     // frame index
-    core::StaticHashTable<core::ResourceSharedRef, max_pass_constants_count_v, uint64_t, uint64_t, uint64_t>
+    std::unique_ptr<
+      core::StaticHashTable<core::ResourceSharedRef, max_pass_constants_count_v, uint64_t, uint64_t, uint64_t>>
       passDescriptorSets_;
 
     // the same keys
-    core::StaticHashTable<core::ResourceSharedRef, max_pass_constants_count_v, uint64_t, uint64_t, uint64_t>
+    std::unique_ptr<
+      core::StaticHashTable<core::ResourceSharedRef, max_pass_constants_count_v, uint64_t, uint64_t, uint64_t>>
       passConstantBuffers_;
 
     // the same pass constants for all mesh passes
     // the same keys
-    core::StaticHashTable<std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>,
-                          max_pass_constants_count_v,
-                          uint64_t,
-                          uint64_t,
-                          uint64_t>
+    std::unique_ptr<core::StaticHashTable<std::pair<core::ResourceSharedRef, shaders::MeshPassConstants*>,
+                                          max_pass_constants_count_v,
+                                          uint64_t,
+                                          uint64_t,
+                                          uint64_t>>
       passConstantStagings_;
 
     // keys:
@@ -160,24 +173,26 @@ private:
     // pipeline id
     // frame index
     // is indexed
-    core::StaticHashTable<core::ResourceSharedRef,
-                          max_per_draw_descriptor_set_count_v,
-                          uint64_t,
-                          uint64_t,
-                          uint64_t,
-                          uint64_t,
-                          bool>
+    std::unique_ptr<core::StaticHashTable<core::ResourceSharedRef,
+                                          max_per_draw_descriptor_set_count_v,
+                                          uint64_t,
+                                          uint64_t,
+                                          uint64_t,
+                                          uint64_t,
+                                          bool>>
       perDrawDescriptorSets_;
 
     // key:: descriptor set id
     // value:: per draw offset, per draw buffer size
-    core::StaticHashTable<std::pair<size_t, size_t>, max_per_draw_descriptor_set_count_v, uint64_t> perDrawDataOffsets_;
+    std::unique_ptr<core::StaticHashTable<std::pair<size_t, size_t>, max_per_draw_descriptor_set_count_v, uint64_t>>
+      perDrawDataOffsets_;
 
     // key: descriptor set id, commandIndex
     // value: byte offsets in the perBatchData_ buffers:
     // first - where transforms of the command start from
     // second - where to write transform of the next instance of the command
-    core::StaticHashTable<std::pair<size_t, size_t>, max_per_draw_descriptor_set_count_v, uint64_t, size_t>
+    std::unique_ptr<
+      core::StaticHashTable<std::pair<size_t, size_t>, max_per_draw_descriptor_set_count_v, uint64_t, size_t>>
       perBatchDataOffsets_;
 
     // keys:
@@ -185,7 +200,8 @@ private:
     // 2. pass id
     // 3. pipeline id
     // 4. frame index
-    core::StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
+    std::unique_ptr<
+      core::StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>>
       nonIndexedDrawBatchBufferStagings_;
 
     // keys:
@@ -194,21 +210,27 @@ private:
     // 3. pipeline id
     // 4. index buffer id
     // 5. frame index
-    core::StaticHashTable<gfx::DrawIndexedIndirectCommands,
-                          max_draw_batch_count_v,
-                          uint64_t,
-                          uint64_t,
-                          uint64_t,
-                          uint64_t,
-                          uint64_t>
+    std::unique_ptr<core::StaticHashTable<gfx::DrawIndexedIndirectCommands,
+                                          max_draw_batch_count_v,
+                                          uint64_t,
+                                          uint64_t,
+                                          uint64_t,
+                                          uint64_t,
+                                          uint64_t>>
       indexedDrawBatchBufferStagings_;
 
-    core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
+    std::unique_ptr<
+      core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>>
       nonIndexedDrawBatchBuffers_;
 
-    core::
-      StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t>
-        indexedDrawBatchBuffers_;
+    std::unique_ptr<core::StaticHashTable<core::ResourceSharedRef,
+                                          max_draw_batch_count_v,
+                                          uint64_t,
+                                          uint64_t,
+                                          uint64_t,
+                                          uint64_t,
+                                          uint64_t>>
+      indexedDrawBatchBuffers_;
 
     // key:: index buffer id
     std::unique_ptr<core::StaticHashTable<core::ResourceSharedRef, max_index_buffers_count_v, uint64_t>>
@@ -266,8 +288,8 @@ auto MeshRenderSystem::run(Root<Config>& root,
 
         isSubmissionResetRequired_ |= validateBatches(sceneId, frameIndex);
 
-        perDrawDataOffsets_.clear();
-        perBatchDataOffsets_.clear();
+        perDrawDataOffsets_->clear();
+        perBatchDataOffsets_->clear();
         auto instancesView = ecs.template getView<components::Mesh, components::Transform>();
         for (auto&& [entity, mesh, transform] : instancesView) {
             handlePerDrawData(mesh, transform, prePassId, sceneId, frameIndex);
