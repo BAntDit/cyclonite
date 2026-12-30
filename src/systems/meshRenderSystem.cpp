@@ -358,7 +358,7 @@ struct MeshRenderPrerecordJob
             auto passDescriptorSet = system->getPassDescriptorSet(sceneRef);
 
             auto const& perDrawDescriptorSet =
-              system->getPerDrawDescriptorSet(sceneId, passId, pipelineId, frameIndex, false);
+              system->getPerDrawDescriptorSet(sceneId, passId, pipelineId, frameIndex, true);
 
             commandListRecorder.bindDescriptorSet(
               gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
@@ -376,9 +376,27 @@ struct MeshRenderPrerecordJob
                 assert(success);
             }
 
-            // TODO:: add index type into command
-            // TODO::
-            // commandListRecorder.bindIndexBuffer()
+            auto indexType = commands.indexType();
+
+            commandListRecorder.bindIndexBuffer(indexBufferRef, 0, indexType);
+
+            auto& [multidrawBufferKey, commandsBufferRef] = *indexedBatchBufferIt;
+
+            commandListRecorder.acquireResourceForGraphics(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::DRAW_INDIRECT_BIT },
+              gfx::AccessFlagBits{},
+              gfx::AccessFlagBits{ gfx::AccessFlags::INDIRECT_COMMAND_READ_BIT },
+              commandsBufferRef);
+
+            commandListRecorder.drawIndexedIndirect(commandsBufferRef, 0, commands.commandCount());
+
+            commandListRecorder.releaseResourceToTransfer(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::DRAW_INDIRECT_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::INDIRECT_COMMAND_READ_BIT },
+              gfx::AccessFlagBits{},
+              commandsBufferRef);
 
             indexedBatchStagingIt++;
             indexedBatchBufferIt++;
@@ -440,6 +458,8 @@ struct MeshRenderPrerecordJob
 
     void operator()()
     {
+        // TODO::
+
         auto& device = system->getDevice().as<gfx::Device>();
         auto& submissionManager = device.queueSubmissionManager();
 
@@ -488,7 +508,6 @@ struct MeshRenderPrerecordJob
                       gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, passDescriptorSet);
 
                     // TODO:: buffer bariers
-
 
                     commandListRecorder.bindDescriptorSet(
                       gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
@@ -745,8 +764,9 @@ auto MeshRenderSystem::handleSubMesh(core::ResourceSharedRef const& geometryRef,
 
         if (batchIt == indexedDrawBatchBufferStagings_->end()) {
             submissionResetRequired = true;
+            auto indexType = geometry.indexType();
             auto [newIt, success] =
-              indexedDrawBatchBufferStagings_->add(gfx::DrawIndexedIndirectCommands{ deviceRef_, 1 },
+              indexedDrawBatchBufferStagings_->add(gfx::DrawIndexedIndirectCommands{ deviceRef_, 1, indexType },
                                                    sceneId,
                                                    passId,
                                                    pipelineId,
