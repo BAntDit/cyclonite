@@ -359,13 +359,20 @@ struct MeshRenderPrerecordJob
             commandListRecorder.bindDescriptorSet(
               gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
 
-            commandListRecorder.acquireResourceForGraphics(
-              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
-              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_INPUT_BIT },
-              gfx::AccessFlagBits{},
-              gfx::AccessFlagBits{ gfx::AccessFlags::INDEX_READ_BIT },
-              indexBufferRef);
+            if (system->indexedBufferInGraphicsQueue()->at(static_cast<uint64_t>(indexBufferRef.id())) == nullptr) {
+                commandListRecorder.acquireResourceForGraphics(
+                  gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+                  gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_INPUT_BIT },
+                  gfx::AccessFlagBits{},
+                  gfx::AccessFlagBits{ gfx::AccessFlags::INDEX_READ_BIT },
+                  indexBufferRef);
 
+                auto [_, success] = system->indexedBufferInGraphicsQueue()->add(
+                  indexBufferRef, static_cast<uint64_t>(indexBufferRef.id()));
+                assert(success);
+            }
+
+            // TODO:: add index type into command
             // TODO::
             // commandListRecorder.bindIndexBuffer()
 
@@ -373,7 +380,18 @@ struct MeshRenderPrerecordJob
             indexedBatchBufferIt++;
         }
 
-        // TODO:: release resource for transfer
+        for (auto ibIt = system->indexedBufferInGraphicsQueue()->begin();
+             ibIt != system->indexedBufferInGraphicsQueue()->end();
+             ibIt++) {
+            auto& [_, ibRef] = *ibIt;
+
+            commandListRecorder.releaseResourceToTransfer(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_INPUT_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
+              gfx::AccessFlagBits{},
+              gfx::AccessFlagBits{ gfx::AccessFlags::INDEX_READ_BIT },
+              ibRef);
+        }
 
         commandListRecorder.endRenderPass();
 
@@ -1184,5 +1202,8 @@ void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
                                               bindingFlags } };
 
     commonBindingSchemaRef_ = device.getOrCreatePipelineBindingSchema(bindings, std::span<gfx::PushConstantRange>{});
+
+    indexedBufferInGraphicsQueue_ =
+      std::make_unique<core::StaticHashTable<core::ResourceSharedRef, max_index_buffers_count_v, uint64_t>>();
 }
 }

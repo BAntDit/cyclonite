@@ -57,6 +57,13 @@ public:
 
     [[nodiscard]] auto indexedDrawBatchBuffers() const -> decltype(auto) { return (indexedDrawBatchBuffers_); }
 
+    [[nodiscard]] auto indexedBufferInGraphicsQueue() const -> decltype(auto)
+    {
+        return (indexedBufferInGraphicsQueue_);
+    }
+
+    [[nodiscard]] auto indexedBufferInGraphicsQueue() -> decltype(auto) { return (indexedBufferInGraphicsQueue_); }
+
     [[nodiscard]] auto perDrawData() const -> decltype(auto) { return (perDrawData_); }
 
     [[nodiscard]] auto perBatchData() const -> decltype(auto) { return (perBatchData_); }
@@ -93,6 +100,7 @@ private:
 
     static constexpr size_t max_pipeline_count_per_frame_v = 1024;
     static constexpr size_t max_descriptors_count_v = 512;
+    static constexpr size_t max_index_buffers_count_v = 128;
     static constexpr size_t max_pass_constants_count_v = 64;
     static constexpr size_t max_draw_batch_count_v = 16 * 1024;
     static constexpr size_t max_per_draw_descriptor_set_count_v = 4 * 16 * 1024;
@@ -115,13 +123,13 @@ private:
     // instanced data staging
     // instanced data buffer
     core::StaticHashTable<std::tuple<size_t, core::ResourceSharedRef, core::ResourceSharedRef>,
-                          max_draw_batch_count_v,
+                          max_pass_constants_count_v,
                           uint64_t,
                           uint64_t>
       perBatchData_;
 
     core::StaticHashTable<std::tuple<size_t, core::ResourceSharedRef, core::ResourceSharedRef>,
-                          max_draw_batch_count_v,
+                          max_pass_constants_count_v,
                           uint64_t,
                           uint64_t>
       perDrawData_;
@@ -130,11 +138,11 @@ private:
     // pass id
     // scene id
     // frame index
-    core::StaticHashTable<core::ResourceSharedRef, max_descriptors_count_v, uint64_t, uint64_t, uint64_t>
+    core::StaticHashTable<core::ResourceSharedRef, max_pass_constants_count_v, uint64_t, uint64_t, uint64_t>
       passDescriptorSets_;
 
     // the same keys
-    core::StaticHashTable<core::ResourceSharedRef, max_descriptors_count_v, uint64_t, uint64_t, uint64_t>
+    core::StaticHashTable<core::ResourceSharedRef, max_pass_constants_count_v, uint64_t, uint64_t, uint64_t>
       passConstantBuffers_;
 
     // the same pass constants for all mesh passes
@@ -201,6 +209,10 @@ private:
     core::
       StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t>
         indexedDrawBatchBuffers_;
+
+    // key:: index buffer id
+    std::unique_ptr<core::StaticHashTable<core::ResourceSharedRef, max_index_buffers_count_v, uint64_t>>
+      indexedBufferInGraphicsQueue_;
 
     uint32_t currentFrameInstanceCount_;
     uint32_t currentFrameCommandCount_;
