@@ -8,13 +8,15 @@
 
 namespace cyclonite::gfx::vulkan {
 DrawIndexedIndirectCommands::DrawIndexedIndirectCommands(core::ResourceSharedRef const& deviceRef,
-                                                         uint32_t initialCommandCount)
+                                                         uint32_t initialCommandCount,
+                                                         IndexType type)
   : deviceRef_{ deviceRef }
   , stagingRef_{}
   , shadowBuffer_{}
   , geometryToCommand_{}
   , commandsPtr_{ nullptr }
   , commandCount_{ 0 }
+  , indexType_{ type }
   , state_{ DrawIndirectCommandState::UPDATE_NOTHING }
 {
     shadowBuffer_.resize(initialCommandCount);

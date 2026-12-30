@@ -14,7 +14,7 @@ class DrawIndexedIndirectCommands
 public:
     DrawIndexedIndirectCommands() = default;
 
-    DrawIndexedIndirectCommands(core::ResourceSharedRef const& deviceRef, uint32_t initialCommandCount);
+    DrawIndexedIndirectCommands(core::ResourceSharedRef const& deviceRef, uint32_t initialCommandCount, IndexType type);
 
     [[nodiscard]] auto commandCount() const -> uint32_t { return commandCount_; }
 
@@ -46,6 +46,8 @@ public:
 
     [[nodiscard]] auto firstInstance(size_t commandIndex) -> uint32_t&;
 
+    [[nodiscard]] auto indexType() const -> IndexType { return indexType_; }
+
     [[nodiscard]] auto commandIndex(uint64_t geometryId,
                                     int32_t vertexOffset,
                                     uint32_t firstIndex,
@@ -72,6 +74,7 @@ private:
     boost::unordered_flat_map<std::tuple<uint64_t, int32_t, uint32_t, uint32_t>, size_t> geometryToCommand_;
     VkDrawIndexedIndirectCommand* commandsPtr_;
     uint32_t commandCount_;
+    IndexType indexType_;
     DrawIndirectCommandState state_;
 };
 }

@@ -42,6 +42,8 @@ concept DrawIndexedIndirectCommandsConcept = requires(T& t, T const& ct, size_t 
 
     { ct.commandIndex(i64, o, s, s) } -> std::same_as<size_t>;
 
+    { ct.indexType() } -> std::same_as<gfx::IndexType>;
+
     { t.addCommand(i64, s, s, o, s, s) } -> std::same_as<void>;
 
     { t.validateStaging() } -> std::same_as<void>;
@@ -62,6 +64,7 @@ public:
     using PlatformImplementation::firstIndex;
     using PlatformImplementation::firstInstance;
     using PlatformImplementation::indexCount;
+    using PlatformImplementation::indexType;
     using PlatformImplementation::instanceCount;
     using PlatformImplementation::reset;
     using PlatformImplementation::staging;
