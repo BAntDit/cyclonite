@@ -246,7 +246,7 @@ struct MeshRenderPrerecordJob
               gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
                                           gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
               gfx::AccessFlagBits{},
-              gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::SHADER_READ_BIT },
               bufferRef);
         }
 
@@ -263,7 +263,7 @@ struct MeshRenderPrerecordJob
               gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
                                           gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
               gfx::AccessFlagBits{},
-              gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::SHADER_READ_BIT },
               bufferRef);
         }
 
@@ -306,7 +306,21 @@ struct MeshRenderPrerecordJob
 
             auto& [multidrawBufferKey, commandsBufferRef] = *nonIndexedBatchBufferIt;
 
+            commandListRecorder.acquireResourceForGraphics(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::DRAW_INDIRECT_BIT },
+              gfx::AccessFlagBits{},
+              gfx::AccessFlagBits{ gfx::AccessFlags::INDIRECT_COMMAND_READ_BIT },
+              commandsBufferRef);
+
             commandListRecorder.drawIndirect(commandsBufferRef, 0, commands.commandCount());
+
+            commandListRecorder.releaseResourceToTransfer(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::DRAW_INDIRECT_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::INDIRECT_COMMAND_READ_BIT },
+              gfx::AccessFlagBits{},
+              commandsBufferRef);
 
             nonIndexedBatchStagingIt++;
             nonIndexedBatchBufferIt++;
@@ -334,11 +348,32 @@ struct MeshRenderPrerecordJob
 
             commandListRecorder.bindPipeline(pipelineRef);
 
+            auto& pipeline = pipelineRef.as<gfx::Pipeline>();
+            auto bindingSchemaRef = pipeline.bindingSchema();
+
+            auto passDescriptorSet = system->getPassDescriptorSet(sceneRef);
+
+            auto const& perDrawDescriptorSet =
+              system->getPerDrawDescriptorSet(sceneId, passId, pipelineId, frameIndex, false);
+
+            commandListRecorder.bindDescriptorSet(
+              gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
+
+            commandListRecorder.acquireResourceForGraphics(
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::TOP_OF_PIPE_BIT },
+              gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_INPUT_BIT },
+              gfx::AccessFlagBits{},
+              gfx::AccessFlagBits{ gfx::AccessFlags::INDEX_READ_BIT },
+              indexBufferRef);
+
             // TODO::
+            // commandListRecorder.bindIndexBuffer()
 
             indexedBatchStagingIt++;
             indexedBatchBufferIt++;
         }
+
+        // TODO:: release resource for transfer
 
         commandListRecorder.endRenderPass();
 
@@ -350,7 +385,7 @@ struct MeshRenderPrerecordJob
               gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
                                           gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
               gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
-              gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::SHADER_READ_BIT },
               gfx::AccessFlagBits{},
               bufferRef);
         }
@@ -363,7 +398,7 @@ struct MeshRenderPrerecordJob
               gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::VERTEX_SHADER_BIT,
                                           gfx::PipelineStageFlags::FRAGMENT_SHADER_BIT },
               gfx::PipelineStageFlagBits{ gfx::PipelineStageFlags::BOTTOM_OF_PIPE_BIT },
-              gfx::AccessFlagBits{ gfx::AccessFlags::UNIFORM_READ_BIT },
+              gfx::AccessFlagBits{ gfx::AccessFlags::SHADER_READ_BIT },
               gfx::AccessFlagBits{},
               bufferRef);
         }
