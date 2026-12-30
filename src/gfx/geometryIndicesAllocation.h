@@ -38,6 +38,8 @@ public:
 
     [[nodiscard]] auto valid() const -> bool { return arena_ != nullptr && indexCount_ > 0 && indexBufferRef_.valid(); }
 
+    [[nodiscard]] auto indexType() const -> gfx::IndexType { return indexType_; }
+
     void reset();
 
 private:

@@ -69,6 +69,8 @@ public:
 
     [[nodiscard]] auto indexBuffer() const -> core::ResourceSharedRef const& { return indices_.indexBuffer(); }
 
+    [[nodiscard]] auto indexType() const  -> gfx::IndexType { return indices_.indexType(); }
+
     using core::ResourceBase::resourceBase;
 
 private:
