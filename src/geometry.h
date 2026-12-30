@@ -67,7 +67,7 @@ public:
 
     [[nodiscard]] auto vertexCount() const -> uint32_t { return vertexCount_; }
 
-    [[nodiscard]] auto indexBuffer() const -> core::ResourceSharedRef const& { return indices_.indexBuffer() }
+    [[nodiscard]] auto indexBuffer() const -> core::ResourceSharedRef const& { return indices_.indexBuffer(); }
 
     using core::ResourceBase::resourceBase;
 
