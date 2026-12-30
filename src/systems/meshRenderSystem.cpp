@@ -283,6 +283,8 @@ struct MeshRenderPrerecordJob
             auto [drawSceneId, drawPassId, pipelineId, drawFrameIndex] = stagingKey;
 
             if (drawSceneId != sceneId || drawPassId != passId || drawFrameIndex != frameIndex) {
+                nonIndexedBatchStagingIt++;
+                nonIndexedBatchBufferIt++;
                 continue;
             }
 
@@ -340,6 +342,8 @@ struct MeshRenderPrerecordJob
             auto [drawSceneId, drawPassId, pipelineId, indexBufferId, drawFrameIndex] = stagingKey;
 
             if (drawSceneId != sceneId || drawPassId != passId || drawFrameIndex != frameIndex) {
+                indexedBatchStagingIt++;
+                indexedBatchBufferIt++;
                 continue;
             }
 
@@ -485,8 +489,6 @@ struct MeshRenderPrerecordJob
 
                     // TODO:: buffer bariers
 
-                    auto const& perDrawDescriptorSet = std::as_const(*system).getPerDrawDescriptorSet(
-                      sceneRef, system->depthPrePass(), pipelineRef, false);
 
                     commandListRecorder.bindDescriptorSet(
                       gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
@@ -798,7 +800,7 @@ auto drawBatchValidation(gfx::Device& device,
             drawFrameIndex = std::get<3>(k);
         }
 
-        if (drawFrameIndex != sceneId || drawFrameIndex != frameIndex) {
+        if (drawSceneId != sceneId || drawFrameIndex != frameIndex) {
             stagingIt++;
             continue;
         }
