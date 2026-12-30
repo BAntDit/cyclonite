@@ -180,16 +180,27 @@ private:
     core::StaticHashTable<gfx::DrawIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
       nonIndexedDrawBatchBufferStagings_;
 
-    // !!! TODO:: adds index buffer id to for the indexed batch state
-    core::
-      StaticHashTable<gfx::DrawIndexedIndirectCommands, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
-        indexedDrawBatchBufferStagings_;
+    // keys:
+    // 1. scene id
+    // 2. pass id
+    // 3. pipeline id
+    // 4. index buffer id
+    // 5. frame index
+    core::StaticHashTable<gfx::DrawIndexedIndirectCommands,
+                          max_draw_batch_count_v,
+                          uint64_t,
+                          uint64_t,
+                          uint64_t,
+                          uint64_t,
+                          uint64_t>
+      indexedDrawBatchBufferStagings_;
 
     core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
       nonIndexedDrawBatchBuffers_;
 
-    core::StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t>
-      indexedDrawBatchBuffers_;
+    core::
+      StaticHashTable<core::ResourceSharedRef, max_draw_batch_count_v, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t>
+        indexedDrawBatchBuffers_;
 
     uint32_t currentFrameInstanceCount_;
     uint32_t currentFrameCommandCount_;
