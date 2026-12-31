@@ -210,8 +210,8 @@ struct TransferCompletionPrerecordJob
 
 struct MeshRenderPrerecordJob
 {
-    gfx::Instance* gfxInstance;
     MeshRenderSystem* system;
+    gfx::Instance* gfxInstance;
     core::ResourceSharedRef sceneRef;
 
     void passPrerecord(gfx::CommandListRecorder& commandListRecorder, uint64_t frameIndex, uint64_t passId)
@@ -486,7 +486,8 @@ struct MeshRenderPrerecordJob
                 auto batchRecorder = submissionRecorder.addBatch("g-buffer-pass");
                 auto commandListRecorder = batchRecorder.addCommandList();
 
-                auto passId = static_cast<uint64_t>(system->gBufferPass().id());;
+                auto passId = static_cast<uint64_t>(system->gBufferPass().id());
+                ;
 
                 passPrerecord(commandListRecorder, frameIndex, passId);
 
@@ -495,6 +496,14 @@ struct MeshRenderPrerecordJob
         } // end recording
     }
 };
+}
+
+auto MeshRenderSystem::prerecordRenderCommands(core::ResourceSharedRef const& sceneRef,
+                                               gfx::Instance& gfxInstance) -> std::future<void>
+{
+    auto& taskManager = multithreading::Executor::threadExecutor().taskManager();
+    return taskManager.submitTask(
+      MeshRenderPrerecordJob{ .system = this, .gfxInstance = &gfxInstance, .sceneRef = sceneRef });
 }
 
 auto MeshRenderSystem::scheduleTransfer(core::ResourceSharedRef const& sceneRef) -> std::future<void>

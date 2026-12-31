@@ -113,6 +113,9 @@ private:
     auto scheduleTransfer(core::ResourceSharedRef const& sceneRef) -> std::future<void>;
     auto completeTransfer() -> std::future<void>;
 
+    auto prerecordRenderCommands(core::ResourceSharedRef const& sceneRef,
+                                 gfx::Instance& gfxInstance) -> std::future<void>;
+
     static constexpr size_t max_pipeline_count_per_frame_v = 1024;
     static constexpr size_t max_descriptors_count_v = 512;
     static constexpr size_t max_index_buffers_count_v = 128;
@@ -299,6 +302,8 @@ auto MeshRenderSystem::run(Root<Config>& root,
             handlePerDrawData(mesh, transform, prePassId, sceneId, frameIndex);
             handlePerDrawData(mesh, transform, gBufferPassId, sceneId, frameIndex);
         }
+
+        return prerecordRenderCommands(sceneRef, root.gfxInstance());
     } else if (ExecutionStage == metrix::value_cast(SystemUpdateStageList::TRANSFER_START)) {
         awaitPrevExecution(prevSystemFutures, prevStageFutures);
         (void)root;
