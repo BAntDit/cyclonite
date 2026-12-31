@@ -218,9 +218,6 @@ struct MeshRenderPrerecordJob
     {
         auto sceneId = static_cast<uint64_t>(sceneRef.id());
 
-        // auto batchRecorder = submissionRecorder.addBatch("depth-pre-pass");
-        // auto commandListRecorder = batchRecorder.addCommandList();
-
         commandListRecorder.begin(gfx::CommandListUsageFlagBits{});
 
         auto constantBufferRef = system->getPassConstantBuffer(sceneRef);
@@ -452,21 +449,22 @@ struct MeshRenderPrerecordJob
           constantBufferRef);
 
         commandListRecorder.end();
-
-        // batchRecorder.finish();
     }
 
     void operator()()
     {
-        // TODO::
-
         auto& device = system->getDevice().as<gfx::Device>();
         auto& submissionManager = device.queueSubmissionManager();
+        auto frameIndex = submissionManager.currentSubmissionIndex();
 
         auto submissionRef = submissionManager.getSubmission(
           multithreading::Purpose::Render, gfx::CommandPoolFlagBits{}, gfx::default_render_submission_priority_v);
 
         auto& submission = submissionRef.as<gfx::QueueSubmission>();
+
+        if (!submission.isInInitialState() && system->isSubmissionResetRequired()) {
+            submission.reset();
+        }
 
         if (!submission.isExecutable()) {
             auto submissionRecorder = cyclonite::gfx::QueueSubmissionRecorder{ submissionRef };
@@ -477,72 +475,20 @@ struct MeshRenderPrerecordJob
                 auto batchRecorder = submissionRecorder.addBatch("depth-pre-pass");
                 auto commandListRecorder = batchRecorder.addCommandList();
 
-                commandListRecorder.begin(cyclonite::gfx::CommandListUsageFlagBits{});
+                auto passId = static_cast<uint64_t>(system->depthPrePass().id());
 
-                // TODO:: buffer bariers
+                passPrerecord(commandListRecorder, frameIndex, passId);
 
-                commandListRecorder.beginRenderPass(system->depthPrePass());
+                batchRecorder.finish();
+            }
 
-                auto& nonIndexedDrawBatchStagings = system->nonIndexedDrawBatchStagings();
-                auto& nonIndexedDrawBatchBuffers = system->nonIndexedDrawBatchBuffers();
-                assert(nonIndexedDrawBatchStagings.size() == nonIndexedDrawBatchBuffers.size());
+            {
+                auto batchRecorder = submissionRecorder.addBatch("g-buffer-pass");
+                auto commandListRecorder = batchRecorder.addCommandList();
 
-                auto nonIndexedBatchStagingIt = nonIndexedDrawBatchStagings.begin();
-                auto nonIndexedBatchBufferIt = nonIndexedDrawBatchBuffers.begin();
+                auto passId = static_cast<uint64_t>(system->gBufferPass().id());;
 
-                while (nonIndexedBatchStagingIt != nonIndexedDrawBatchStagings.end() &&
-                       nonIndexedBatchBufferIt != nonIndexedDrawBatchBuffers.end()) {
-                    auto& [stagingKey, commands] = *nonIndexedBatchStagingIt;
-                    auto [sceneId, passId, pipelineId, frameIndex] = stagingKey;
-
-                    auto pipelineRef = gfxInstance->getResourceById(core::ResourceId{ pipelineId });
-
-                    commandListRecorder.bindPipeline(pipelineRef);
-
-                    auto& pipeline = pipelineRef.as<gfx::Pipeline>();
-                    auto bindingSchemaRef = pipeline.bindingSchema();
-
-                    auto passDescriptorSet = system->getPassDescriptorSet(sceneRef);
-
-                    commandListRecorder.bindDescriptorSet(
-                      gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, passDescriptorSet);
-
-                    // TODO:: buffer bariers
-
-                    commandListRecorder.bindDescriptorSet(
-                      gfx::PipelineBindPoint::GRAPHICS, bindingSchemaRef, perDrawDescriptorSet);
-
-                    auto& [multidrawBufferKey, commandsBufferRef] = *nonIndexedBatchBufferIt;
-
-                    commandListRecorder.drawIndirect(commandsBufferRef, 0, commands.commandCount());
-
-                    // TODO:: buffer bariers
-
-                    nonIndexedBatchStagingIt++;
-                    nonIndexedBatchBufferIt++;
-                }
-
-                auto& indexedDrawBatchStagings = system->indexedDrawBatchStagings();
-                auto& indexedDrawBatchBuffers = system->indexedDrawBatchBuffers();
-                assert(indexedDrawBatchStagings.size() == indexedDrawBatchBuffers.size());
-
-                auto indexedBatchStagingIt = indexedDrawBatchStagings.begin();
-                auto indexedBatchBufferIt = indexedDrawBatchBuffers.begin();
-
-                while (indexedBatchStagingIt != indexedDrawBatchStagings.end() &&
-                       indexedBatchBufferIt != indexedDrawBatchBuffers.end()) {
-
-                    // TODO:: draw indexed geometry
-
-                    indexedBatchStagingIt++;
-                    indexedBatchBufferIt++;
-                }
-
-                commandListRecorder.endRenderPass();
-
-                // TODO:: buffer bariers
-
-                commandListRecorder.end();
+                passPrerecord(commandListRecorder, frameIndex, passId);
 
                 batchRecorder.finish();
             }

@@ -48,6 +48,8 @@ public:
 
     [[nodiscard]] auto depthPrePass() const -> core::ResourceSharedRef const& { return depthPrePassRef_; }
 
+    [[nodiscard]] auto gBufferPass() const -> core::ResourceSharedRef const& { return gBufferPassRef_; }
+
     [[nodiscard]] auto nonIndexedDrawBatchStagings() const -> decltype(auto)
     {
         return std::as_const(*nonIndexedDrawBatchBufferStagings_);
@@ -86,6 +88,8 @@ public:
                                                uint64_t pipelineId,
                                                uint64_t frameIndex,
                                                bool isIndexed) const -> core::ResourceSharedRef const&;
+
+    [[nodiscard]] auto isSubmissionResetRequired() const -> bool { return isSubmissionResetRequired_; }
 
 private:
     void handlePerDrawData(components::Mesh const& mesh,
