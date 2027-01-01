@@ -81,7 +81,7 @@ public:
 
     private:
         ResourceList(ResourceGroup& group)
-          : group_{ group }
+          : group_{ &group }
         {
         }
 

@@ -149,7 +149,12 @@ private:
         if constexpr (CurrentBit == resource_type_list_size_v) {
             // All bits resolved.
             using group_t = typename AccumulatedTypeList::template specialization_t<ResourceGroup>;
-            onVisit(static_cast<group_t&>(base), std::forward<Args>(args)...);
+
+            if constexpr (std::is_invocable_v<OnVisit, group_t&, Args...>) {
+                onVisit(static_cast<group_t&>(base), std::forward<Args>(args)...);
+            } else {
+                assert(false); // visitor does not accept this group type
+            }
         } else {
             using type_at_bit_t = typename resource_type_list_t::template get_type<CurrentBit>::type;
 
@@ -309,7 +314,13 @@ auto ResourceGroupManager<Config>::addResource(std::string_view groupName,
     visitGroup(
       groupName,
       [&ref](auto&& group, boost::uuids::uuid const& uuid, std::string_view resourceName, auto&&... args) mutable
-      -> void { ref = group.template addResource<R>(resourceName, uuid, std::forward<decltype(args)>(args)...); },
+      -> void {
+          if constexpr (std::decay_t<decltype(group)>::template has_resource_type_v<R>) {
+              ref = group.template addResource<R>(resourceName, uuid, std::forward<decltype(args)>(args)...);
+          } else {
+              assert(false); // group does not contain this resource type
+          }
+      },
       uuid,
       resourceName,
       std::forward<Args>(args)...);
@@ -329,7 +340,13 @@ auto ResourceGroupManager<Config>::addResource(uint32_t groupId,
     visitGroup(
       groupId,
       [&ref](auto&& group, boost::uuids::uuid const& uuid, std::string_view resourceName, auto&&... args) mutable
-      -> void { ref = group.template addResource<R>(resourceName, uuid, std::forward<decltype(args)>(args)...); },
+      -> void {
+          if constexpr (std::decay_t<decltype(group)>::template has_resource_type_v<R>) {
+              ref = group.template addResource<R>(resourceName, uuid, std::forward<decltype(args)>(args)...);
+          } else {
+              assert(false);  // group does not contain this resource type
+          }
+      },
       uuid,
       resourceName,
       std::forward<Args>(args)...);

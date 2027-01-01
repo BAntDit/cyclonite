@@ -36,6 +36,7 @@ static auto loadResources(Root<Config>& root,
     }
 
     auto& resourceManager = root.resourceManager();
+    auto& geometryManager = root.geometryManager();
 
     auto entryCount = std::distance(std::filesystem::recursive_directory_iterator(sourceLocation),
                                     std::filesystem::recursive_directory_iterator{});
@@ -114,7 +115,7 @@ static auto loadResources(Root<Config>& root,
                                     auto resourceRef = resourceManager.getResource(destinationGroupName, uuid);
                                     if (!resourceRef.valid()) {
                                         resourceRef = resourceManager.template addResource<Geometry>(
-                                          destinationGroupName, uuid, assetSubMesh.name);
+                                          destinationGroupName, uuid, assetSubMesh.name, geometryManager);
                                     }
 
                                     auto& geometry = resourceRef.template as<Geometry>();
