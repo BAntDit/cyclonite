@@ -47,7 +47,6 @@ struct ConfigTraits
 {
     DEFINE_CONFIG_TYPE_TRAIT(custom_resource_type_list)
     DEFINE_CONFIG_TYPE_TRAIT(system_update_stage_enum)
-    DEFINE_CONFIG_TYPE_TRAIT(system_list)
     DEFINE_CONFIG_TYPE_TRAIT(transfer_system)
 
     using enttx_config_t = enttx::ConfigTraits<typename internal::config_traits_declaration<Config>::enttx_config>;

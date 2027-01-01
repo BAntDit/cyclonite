@@ -12,5 +12,6 @@
 #include "gfx/renderPassBuilder.h"
 #include "gfx/renderWindowBuilder.h"
 #include "root.h"
+#include "rootConfigTraits.h"
 
 #endif // CYCLONITE_CYCLONITE_H
