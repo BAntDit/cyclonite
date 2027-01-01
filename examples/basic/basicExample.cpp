@@ -14,24 +14,23 @@ namespace examples {
 BasicExample::BasicExample()
   : cyclonite::EventReceivable{}
   , root_{}
-  , deviceRef_{}
-/*, windowRef_{}
-, materialRef_{}
-, renderer_{}
-, defaultResourceGroup_{ std::numeric_limits<uint32_t>::max() }
-, scroll_{ 0.f }
-, fade_{ .9f }
-, distance_{ 0.f }
-, distanceMin_{ .5f }
-, distanceMax_{ 10.f }
-, azimuth_{ 0.f }
-, polar_{ 0.f }
-, rotate_{}
-, rotationStart_{}
-, target_{}
-, time_{}
-, isInRotation_{ false }
-, shutdown_{ false }*/
+  , deviceRef_{} /*, windowRef_{}
+                 , materialRef_{}
+                 , renderer_{}
+                 , defaultResourceGroup_{ std::numeric_limits<uint32_t>::max() }
+                 , scroll_{ 0.f }
+                 , fade_{ .9f }
+                 , distance_{ 0.f }
+                 , distanceMin_{ .5f }
+                 , distanceMax_{ 10.f }
+                 , azimuth_{ 0.f }
+                 , polar_{ 0.f }
+                 , rotate_{}
+                 , rotationStart_{}
+                 , target_{}
+                 , time_{}
+                 , isInRotation_{ false }*/
+  , shutdown_{ false }
 {
 }
 
