@@ -8,7 +8,9 @@
 
 #define MESH_PASS_PER_DRAW_BIND_POINT 0
 
-namespace cyclonite::shaders
+namespace cyclonite
+{
+namespace shaders
 {
 struct Vertex
 {
@@ -28,6 +30,7 @@ struct MeshPassPerBatchData
     uint64_t transforms;
     uint64_t vertices;
 };
+}
 }
 
 #endif // CYCLONITE_SHADERS_MESH_PASS_PER_DRAW_DATA

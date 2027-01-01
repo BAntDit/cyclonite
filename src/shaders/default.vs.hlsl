@@ -18,9 +18,17 @@ VSOutput main(
 
     uint64_t transformAddress =
         commonGBufferDrawData[drawId].transforms + uint64_t(instanceId) * sizeof(cyclonite::shaders::Transform);
-    
+
+#if defined(__spirv__)
     cyclonite::shaders::Transform transform = vk::RawBufferLoad<cyclonite::shaders::Transform>(transformAddress);
-    
+#else
+    cyclonite::shaders::Transform transform = {
+        0.f, 0.f, 0.f, 0.f,
+        0.f, 0.f, 0.f, 0.f,
+        0.f, 0.f, 0.f, 0.f
+    };
+#endif
+
     float4x4 matrixWorld = float4x4(
         transform.xAxisTranslationX,
         transform.yAxisTranslationY,
@@ -36,8 +44,14 @@ VSOutput main(
     
     uint64_t vertexAddress =
         commonGBufferDrawData[drawId].vertices + uint64_t(vertexId) * sizeof(cyclonite::shaders::Vertex);
-    
+
+#if defined(__spirv__)
     cyclonite::shaders::Vertex vertex = vk::RawBufferLoad<cyclonite::shaders::Vertex>(vertexAddress);
+#else
+    cyclonite::shaders::Vertex vertex = {
+        0.f, 0.f, 0.f, 0.f, 0.f, 0.f
+    };
+#endif
 
     float3 position = vertex.position;
     float3 normal = vertex.normal;
