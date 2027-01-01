@@ -3,7 +3,7 @@
 #include "components/camera.h"
 #include "components/transform.h"
 #include "gfx/queueSubmissionRecorder.h"
-#include <boost/foreach.hpp>
+#include "loaders/defaultLoader.h"
 #include <boost/program_options.hpp>
 #include <boost/uuid/random_generator.hpp>
 #include <cassert>
@@ -15,23 +15,23 @@ BasicExample::BasicExample()
   : cyclonite::EventReceivable{}
   , root_{}
   , deviceRef_{}
-  , windowRef_{}
-  , materialRef_{}
-  , renderer_{}
-  , defaultResourceGroup_{ std::numeric_limits<uint32_t>::max() }
-  , scroll_{ 0.f }
-  , fade_{ .9f }
-  , distance_{ 0.f }
-  , distanceMin_{ .5f }
-  , distanceMax_{ 10.f }
-  , azimuth_{ 0.f }
-  , polar_{ 0.f }
-  , rotate_{}
-  , rotationStart_{}
-  , target_{}
-  , time_{}
-  , isInRotation_{ false }
-  , shutdown_{ false }
+/*, windowRef_{}
+, materialRef_{}
+, renderer_{}
+, defaultResourceGroup_{ std::numeric_limits<uint32_t>::max() }
+, scroll_{ 0.f }
+, fade_{ .9f }
+, distance_{ 0.f }
+, distanceMin_{ .5f }
+, distanceMax_{ 10.f }
+, azimuth_{ 0.f }
+, polar_{ 0.f }
+, rotate_{}
+, rotationStart_{}
+, target_{}
+, time_{}
+, isInRotation_{ false }
+, shutdown_{ false }*/
 {
 }
 
@@ -68,7 +68,26 @@ auto BasicExample::init(cyclonite::CommandLine const& commandLine) -> BasicExamp
     auto& limits = device.limits();
     root_.initTaskManager(limits.dedicatedTransferQueue, limits.dedicatedComputeQueue);
 
-    defaultResourceGroup_ = root_.resourceManager().addResourceGroup();
+    root_.resourceManager().addGroup<cyclonite::Shader>("shaders-group");
+
+    cyclonite::loaders::loadResources(root_, "shaders-group", L"./../../src/shaders/").get();
+
+    root_.resourceManager().visitGroup(
+      "shaders-group",
+      [](cyclonite::resources::ResourceGroup<cyclonite::Shader>& resourceGroup,
+         cyclonite::core::ResourceSharedRef const& deviceRef) -> void {
+          auto shadersList = resourceGroup.resourceList<cyclonite::Shader>();
+
+          for (auto [shaderRef, shaderName, shaderUuid, _] : shadersList) {
+              auto& shader = shaderRef.as<cyclonite::Shader>();
+              if (shader.state() != cyclonite::resources::ManagedResourceState::Ready) {
+                  shader.prepare(deviceRef);
+              }
+          }
+      },
+      deviceRef);
+
+    /*defaultResourceGroup_ = root_.resourceManager().addResourceGroup();
     root_.resourceManager().load(defaultResourceGroup_, L"./../../src/shaders/").get();
 
     root_.resourceManager().prepare(defaultResourceGroup_, deviceRef).get();
@@ -108,14 +127,14 @@ auto BasicExample::init(cyclonite::CommandLine const& commandLine) -> BasicExamp
     renderer_.init(
       deviceRef_, windowRef_, vertexShaderRef, fragmentShaderRef, materialRef_, device.queueSubmissionManager());
 
-    time_ = std::chrono::high_resolution_clock::now();
+    time_ = std::chrono::high_resolution_clock::now();*/
 
     return *this;
 }
 
 auto BasicExample::run() -> BasicExample&
 {
-    while (!shutdown_) {
+    /*while (!shutdown_) {
         auto frameStartTime = std::chrono::high_resolution_clock::now();
         auto dt = std::chrono::duration<cyclonite::real, std::ratio<1>>{ frameStartTime - time_ }.count();
         time_ = frameStartTime;
@@ -166,7 +185,7 @@ auto BasicExample::run() -> BasicExample&
         device.queueSubmissionManager().flush();
 
         windowRef_.as<cyclonite::gfx::RenderWindow>().present();
-    }
+    }*/
 
     return *this;
 }
@@ -175,7 +194,7 @@ void BasicExample::done()
 {
     std::cout << "app is done!" << std::endl;
 
-    auto& device = deviceRef_.as<cyclonite::gfx::Device>();
+    /*auto& device = deviceRef_.as<cyclonite::gfx::Device>();
 
     device.queueSubmissionManager().reset();
 
@@ -188,24 +207,24 @@ void BasicExample::done()
     windowRef_ = cyclonite::core::ResourceSharedRef{};
     deviceRef_ = cyclonite::core::ResourceSharedRef{};
 
-    root_.reset();
+    root_.reset();*/
 }
 
 void BasicExample::onKeyDown(SDL_Keycode keyCode, uint16_t mod)
 {
     (void)mod;
 
-    if (keyCode == SDLK_ESCAPE)
-        onQuit();
+    // if (keyCode == SDLK_ESCAPE)
+    //    onQuit();
 }
 
 void BasicExample::onMouseButtonDown(uint8_t button, uint8_t clicks, float x, float y)
 {
-    if (button == SDL_BUTTON_LEFT && clicks == 1) {
+    /*if (button == SDL_BUTTON_LEFT && clicks == 1) {
         isInRotation_ = true;
         rotationStart_.x = x;
         rotationStart_.y = y;
-    }
+    }*/
 }
 
 void BasicExample::onMouseButtonUp(uint8_t button, float x, float y)
@@ -214,12 +233,12 @@ void BasicExample::onMouseButtonUp(uint8_t button, float x, float y)
     (void)x;
     (void)y;
 
-    isInRotation_ = false;
+    // isInRotation_ = false;
 }
 
 void BasicExample::onMouseMotion(float x, float y)
 {
-    if (isInRotation_) {
+    /*if (isInRotation_) {
         constexpr auto speed = cyclonite::real{ .5f };
         constexpr auto pi = std::numbers::pi_v<cyclonite::real>;
 
@@ -228,15 +247,15 @@ void BasicExample::onMouseMotion(float x, float y)
 
         rotationStart_.x = static_cast<cyclonite::real>(x);
         rotationStart_.y = static_cast<cyclonite::real>(y);
-    }
+    }*/
 }
 
 void BasicExample::onMouseWheel(float y)
 {
-    if (y > 0) {
+    /*if (y > 0) {
         scroll_ -= 0.05f;
     } else if (y < 0) {
         scroll_ += 0.05f;
-    }
+    }*/
 }
 }

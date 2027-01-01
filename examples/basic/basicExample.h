@@ -1,8 +1,15 @@
 
+#ifndef EXAMPLES_BASIC_APP
+#define EXAMPLES_BASIC_APP
+
 #include <cyclonite.h>
-#include <systems/renderSystem.h>
 
 namespace examples {
+struct BasicAppTraits
+{};
+
+using basic_app_config_t = cyclonite::ConfigTraits<BasicAppTraits>;
+
 class BasicExample : public cyclonite::EventReceivable
 {
 public:
@@ -27,9 +34,9 @@ public:
     void onMouseWheel(float y);
 
 private:
-    cyclonite::Root<> root_;
+    cyclonite::Root<basic_app_config_t> root_;
     cyclonite::core::ResourceSharedRef deviceRef_;
-    cyclonite::core::ResourceSharedRef windowRef_;
+    /*cyclonite::core::ResourceSharedRef windowRef_;
     cyclonite::core::ResourceSharedRef materialRef_;
     cyclonite::systems::Renderer renderer_;
     uint32_t defaultResourceGroup_;
@@ -47,7 +54,9 @@ private:
 
     std::chrono::time_point<std::chrono::high_resolution_clock> time_;
 
-    bool isInRotation_;
+    bool isInRotation_;*/
     bool shutdown_;
 };
 }
+
+#endif // EXAMPLES_BASIC_APP
