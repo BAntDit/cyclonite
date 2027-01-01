@@ -141,7 +141,8 @@ auto ResourceGroup<ResourceType...>::addResource(std::string_view name,
                                                  boost::uuids::uuid const& uuid,
                                                  Args&&... args) -> core::ResourceSharedRef
 {
-    auto ref = core::ResourceSharedRef{ resources_.template allocResource<R>(name, uuid, std::forward<Args>(args)...) };
+    auto ref =
+      core::ResourceSharedRef{ resources_.template allocResource<R>(this, name, uuid, std::forward<Args>(args)...) };
 
     resourceNameToRef_.emplace(name, ref);
 
