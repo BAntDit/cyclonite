@@ -104,7 +104,7 @@ void Scene::addNode(EcsType& ecs,
         assert(child < asset->nodes.size());
         auto const& childAssetNode = asset->nodes[child];
 
-        addNode(ecs, entity, asset, childAssetNode);
+        addNode(ecs, entity, asset, childAssetNode, generator);
     }
 }
 
@@ -119,7 +119,7 @@ void Scene::loadImpl(std::pair<Root<Config>*, std::shared_ptr<shared::AssetMainB
 
     auto nodeCount = computeNodeCount(asset, sceneAsset);
 
-    auto [it, success] = root.sceneEcs_.insert(
+    auto [it, success] = root->sceneEcs_.insert(
       std::pair{ static_cast<uint64_t>(resourceId()), enttx::EntityManager<enttx_config_t>{ nodeCount } });
     assert(success);
 
