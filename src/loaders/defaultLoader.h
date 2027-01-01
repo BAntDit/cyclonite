@@ -107,7 +107,7 @@ static auto loadResources(Root<Config>& root,
 
                             auto generator = boost::uuids::string_generator{};
 
-                            if (resourceManager.template groupHasResourceType<Geometry>()) {
+                            if (resourceManager.template groupHasResourceType<Geometry>(destinationGroupName)) {
                                 for (auto& assetSubMesh : mainBlock->subMeshes) {
                                     auto uuid = generator(assetSubMesh.uuid);
 
@@ -122,7 +122,7 @@ static auto loadResources(Root<Config>& root,
                                 }
                             } // geometry (end)
 
-                            if (resourceManager.template groupHasResourceType<Material>()) {
+                            if (resourceManager.template groupHasResourceType<Material>(destinationGroupName)) {
                                 for (auto& assetMaterial : mainBlock->materials) {
                                     auto uuid = generator(assetMaterial.uuid);
 
@@ -134,7 +134,7 @@ static auto loadResources(Root<Config>& root,
                                 }
                             }
 
-                            if (resourceManager.template groupHasResourceType<Scene>()) {
+                            if (resourceManager.template groupHasResourceType<Scene>(destinationGroupName)) {
                                 for (auto& assetScene : mainBlock->scenes) {
                                     auto uuid = generator(assetScene.uuid);
 
@@ -154,7 +154,7 @@ static auto loadResources(Root<Config>& root,
                     }
                 } break;
                 case shared::SHADER_MODULE_MAGIC_NUMBER: {
-                    if (resourceManager.template groupHasResourceType<Shader>()) {
+                    if (resourceManager.template groupHasResourceType<Shader>(destinationGroupName)) {
                         auto shaderModuleBinary = shared::ShaderModuleBinary{};
 
                         auto headersDeserializer = shared::Deserializer{
