@@ -97,7 +97,7 @@ public:
 private:
     static auto getResourceName(core::ResourceSharedRef const& ref) -> std::string_view;
 
-    static auto getResourceUuid(core::ResourceSharedRef const& ref) -> boost::uuids::uuid const&;
+    static auto getResourceUuid(core::ResourceSharedRef const& ref) -> boost::uuids::uuid;
 
     core::ResourceManager<ResourceType...> resources_;
 };
@@ -116,7 +116,7 @@ auto ResourceGroup<ResourceType...>::getResourceName(core::ResourceSharedRef con
 }
 
 template<typename... ResourceType>
-auto ResourceGroup<ResourceType...>::getResourceUuid(core::ResourceSharedRef const& ref) -> boost::uuids::uuid const&
+auto ResourceGroup<ResourceType...>::getResourceUuid(core::ResourceSharedRef const& ref) -> boost::uuids::uuid
 {
     auto uuid = boost::uuids::uuid{};
 
