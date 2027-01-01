@@ -69,7 +69,7 @@ Root<Config>::Root()
   : RootBase{}
   , systemManager_{ *this }
   , sceneEcs_{}
-  , resourceGroupManager_{ *this }
+  , resourceGroupManager_{}
   , geometryManager_{}
 {
     geometryManager_.reset(new GeometryManager{ systemManager().template getSystem<transfer_system_t>() });
@@ -91,7 +91,7 @@ auto Root<Config>::getSceneEntities(core::ResourceSharedRef const& scene) const
 template<typename Config>
 auto Root<Config>::getSceneEntities(core::ResourceSharedRef const& scene) -> enttx::EntityManager<enttx_config_t>&
 {
-    return const_cast<enttx::EntityManager<Config>&>(std::as_const(*this)->getSceneEntities(scene));
+    return const_cast<enttx::EntityManager<Config>&>(std::as_const(*this).getSceneEntities(scene));
 }
 } // cyclonite
 #endif // CYCLONITE_ROOT_H

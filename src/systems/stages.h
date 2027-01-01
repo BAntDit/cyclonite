@@ -14,7 +14,8 @@ enum class SystemUpdateStageList : uint32_t
     TRANSFER_START = 3,
     TRANSFER_END = 4,
     FRAME_END = 5,
-    LAST_STAGE = FRAME_END
+    LAST_STAGE = FRAME_END,
+    STAGE_COUNT = LAST_STAGE + 1
 };
 
 template<typename T>

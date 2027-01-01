@@ -35,7 +35,7 @@ public:
     using system_update_stage_enum_t = typename config_t::system_update_stage_enum_t;
     static_assert(SystemStageListConcept<system_update_stage_enum_t>);
 
-    static constexpr size_t system_update_stage_count_v = system_update_stage_enum_t::LAST_STAGE;
+    static constexpr size_t system_update_stage_count_v = metrix::value_cast(system_update_stage_enum_t::STAGE_COUNT);
 
     template<typename S, typename R = void>
     using enable_if_system = std::enable_if_t<system_list_t ::template has_type<S>::value, R>;
@@ -68,7 +68,7 @@ private:
 
 template<typename Config>
 SystemManager<Config>::SystemManager(Root<Config>& root)
-  : root_{ root }
+  : root_{ &root }
   , systems_{}
 {
 }
