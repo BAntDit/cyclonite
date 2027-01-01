@@ -1157,6 +1157,7 @@ auto MeshRenderSystem::validatePassConstantsBuffer(uint64_t sceneId, uint64_t fr
 
 void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
                             ExecutionContext& executionContext,
+                            uint32_t passConstantsId,
                             std::string_view depthPrePassName,
                             std::string_view gBufferPassName)
 {
@@ -1196,5 +1197,7 @@ void MeshRenderSystem::init(core::ResourceSharedRef const& deviceRef,
 
     indexedBufferInGraphicsQueue_ =
       std::make_unique<core::StaticHashTable<core::ResourceSharedRef, max_index_buffers_count_v, uint64_t>>();
+
+    passConstantsId_ = passConstantsId;
 }
 }

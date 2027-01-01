@@ -30,6 +30,7 @@ public:
 
     void init(core::ResourceSharedRef const& deviceRef,
               ExecutionContext& executionContext,
+              uint32_t passConstantsId,
               std::string_view depthPrePassName,
               std::string_view gBufferPassName);
 
@@ -243,6 +244,8 @@ private:
     std::unique_ptr<core::StaticHashTable<core::ResourceSharedRef, max_index_buffers_count_v, uint64_t>>
       indexedBufferInGraphicsQueue_;
 
+    uint32_t passConstantsId_;
+
     uint32_t currentFrameInstanceCount_;
     uint32_t currentFrameCommandCount_;
     bool isSubmissionResetRequired_;
@@ -278,6 +281,14 @@ auto MeshRenderSystem::run(Root<Config>& root,
         auto& ecs = root.getSceneEntities(sceneRef);
 
         isSubmissionResetRequired_ |= validatePassConstantsBuffer(sceneId, frameIndex);
+
+        {
+            auto [stagingRef, stagingPtr] = getPassConstantStaging(executionContext.sceneRef);
+            auto pssConstantsValue = executionContext.renderComposition->getPassConstants<shaders::MeshPassConstants>(
+              passConstantsId_, frameIndex);
+
+            memcpy(stagingPtr, pssConstantsValue.data(), sizeof(shaders::MeshPassConstants));
+        }
 
         auto meshView = ecs.template getView<components::Mesh>();
 
