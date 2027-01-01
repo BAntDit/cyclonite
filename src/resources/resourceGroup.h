@@ -89,7 +89,7 @@ public:
     };
 
     template<typename... ResourceFilter>
-    auto resourceList() const -> ResourceList<ResourceFilter...>
+    auto resourceList() -> ResourceList<ResourceFilter...>
     {
         return ResourceList<ResourceFilter...>{ *this };
     }
