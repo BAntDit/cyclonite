@@ -30,8 +30,9 @@ class SystemManager
 {
 public:
     using config_t = Config;
-    using system_list_t = typename config_t::system_list_t;
-    using system_update_stage_enum_t = typename config_t::system_update_stage_enum_t;
+    using enttx_config_t = typename Config::enttx_config_t;
+    using system_list_t = typename enttx_config_t::system_list_t;
+    using system_update_stage_enum_t = typename enttx_config_t::system_update_stage_enum_t;
     static_assert(SystemStageListConcept<system_update_stage_enum_t>);
 
     static constexpr size_t system_update_stage_count_v = system_update_stage_enum_t::LAST_STAGE;
