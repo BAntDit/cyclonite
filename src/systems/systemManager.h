@@ -10,10 +10,12 @@
 #include <metrix/type_list.h>
 #include <tuple>
 
-namespace cyclonite::systems {
+namespace cyclonite {
 template<typename Config>
 class Root;
+}
 
+namespace cyclonite::systems {
 namespace internal {
 template<typename SystemList>
 struct system_tuple_t;
