@@ -309,7 +309,7 @@ auto ResourceGroupManager<Config>::addResource(std::string_view groupName,
     visitGroup(
       groupName,
       [&ref](auto&& group, boost::uuids::uuid const& uuid, std::string_view resourceName, auto&&... args) mutable
-      -> void { ref = group->template addResource<R>(resourceName, uuid, std::forward<decltype(args)>(args)...); },
+      -> void { ref = group.template addResource<R>(resourceName, uuid, std::forward<decltype(args)>(args)...); },
       uuid,
       resourceName,
       std::forward<Args>(args)...);
@@ -329,7 +329,7 @@ auto ResourceGroupManager<Config>::addResource(uint32_t groupId,
     visitGroup(
       groupId,
       [&ref](auto&& group, boost::uuids::uuid const& uuid, std::string_view resourceName, auto&&... args) mutable
-      -> void { ref = group->template addResource<R>(resourceName, uuid, std::forward<decltype(args)>(args)...); },
+      -> void { ref = group.template addResource<R>(resourceName, uuid, std::forward<decltype(args)>(args)...); },
       uuid,
       resourceName,
       std::forward<Args>(args)...);
