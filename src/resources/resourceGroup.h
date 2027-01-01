@@ -88,6 +88,12 @@ public:
         ResourceGroup* group_;
     };
 
+    template<typename... ResourceFilter>
+    auto resourceList() const -> ResourceList<ResourceFilter...>
+    {
+        return ResourceList<ResourceFilter...>{ *this };
+    }
+
 private:
     static auto getResourceName(core::ResourceSharedRef const& ref) -> std::string_view;
 
