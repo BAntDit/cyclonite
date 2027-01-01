@@ -15,6 +15,7 @@
 #include "systems/stages.h"
 #include "systems/transferSystem.h"
 #include "systems/transformSystem.h"
+#include "systems/meshRenderSystem.h"
 #include <metrix/type_list.h>
 
 namespace cyclonite {
@@ -23,7 +24,7 @@ struct DefaultEnttxConfig
 {};
 
 using default_system_list_t =
-  metrix::type_list<systems::TransferSystem, systems::TransformSystem, systems::CameraSystem>;
+  metrix::type_list<systems::TransferSystem, systems::TransformSystem, systems::CameraSystem, systems::MeshRenderSystem>;
 
 using required_resource_list_t = metrix::type_list<Shader, Material, Geometry, Scene>;
 
