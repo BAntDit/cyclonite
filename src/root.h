@@ -91,7 +91,7 @@ auto Root<Config>::getSceneEntities(core::ResourceSharedRef const& scene) const
 template<typename Config>
 auto Root<Config>::getSceneEntities(core::ResourceSharedRef const& scene) -> enttx::EntityManager<enttx_config_t>&
 {
-    return const_cast<enttx::EntityManager<Config>&>(std::as_const(*this).getSceneEntities(scene));
+    return const_cast<enttx::EntityManager<enttx_config_t>&>(std::as_const(*this).getSceneEntities(scene));
 }
 } // cyclonite
 #endif // CYCLONITE_ROOT_H
