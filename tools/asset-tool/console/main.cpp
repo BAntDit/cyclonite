@@ -69,7 +69,7 @@ int main(int argc, char* argv[])
             auto coversionInput = cyclonite::tools::ConversionFromFile{};
             coversionInput.path = filepath;
 
-            command.type = cyclonite::tools::CommandType::GLTF_TO_ASSET;
+            command.type = cyclonite::tools::CommandType::GLB_TO_ASSET;
             command.input = coversionInput;
             command.output = cyclonite::shared::AssetMainBlock{};
 
@@ -91,7 +91,7 @@ int main(int argc, char* argv[])
     cyclonite::tools::AssetTool::doCommand(command);
 
     if (command.type == cyclonite::tools::CommandType::GLTF_TO_ASSET ||
-        command.type == cyclonite::tools::CommandType::GLTF_TO_ASSET) {
+        command.type == cyclonite::tools::CommandType::GLB_TO_ASSET) {
         if (!vm.contains("output")) {
             std::cout << "output path is missed! - read help for correct usage" << "\n";
             std::cout << "-----------------------" << "\n";
